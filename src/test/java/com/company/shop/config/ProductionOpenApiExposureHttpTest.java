@@ -10,6 +10,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -19,6 +20,8 @@ import org.springframework.data.jpa.mapping.JpaMetamodelMappingContext;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import com.company.shop.module.cart.service.CartService;
 import com.company.shop.module.category.service.CategoryService;
@@ -104,7 +107,7 @@ import com.company.shop.security.jwt.JwtTokenProvider;
 @MockitoBean(types = {
         ProductionDatabaseOwnershipValidator.class, ProductionDatabaseWaitPolicyValidator.class,
         AuthService.class, ApplicationStatusService.class,
-        CategoryService.class, ProductService.class,
+        ProductService.class,
         ProductCatalogFacade.class, ProductReviewService.class, CartService.class, UserService.class,
         NotificationService.class, NotificationQueryService.class, NotificationAdminCommandService.class,
         NotificationAdminActionLogQueryService.class, OrderPlacedNotificationHandler.class,
@@ -134,6 +137,9 @@ class ProductionOpenApiExposureHttpTest {
 
     @MockitoBean
     private JwtTokenProvider jwtTokenProvider;
+
+    @MockitoBean
+    private CategoryService categoryService;
 
     @MockitoBean
     private RoleRepository roleRepository;
@@ -190,6 +196,36 @@ class ProductionOpenApiExposureHttpTest {
         assertThat(get("/actuator/metrics").statusCode()).isEqualTo(403);
         assertThat(get("/actuator/prometheus").statusCode()).isEqualTo(403);
     }
+
+    @Test
+    void productionRequest_shouldKeepDirectConnectionMetadataWhenForwardingHeadersArePresent() throws Exception {
+        AtomicReference<RequestOrigin> origin = new AtomicReference<>();
+        when(categoryService.findBySlug("forwarding-check")).thenAnswer(invocation -> {
+            var attributes = (ServletRequestAttributes) RequestContextHolder.currentRequestAttributes();
+            var request = attributes.getRequest();
+            origin.set(new RequestOrigin(request.getRemoteAddr(), request.getScheme(), request.isSecure(),
+                    request.getServerName(), request.getServerPort()));
+            return null;
+        });
+
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port
+                        + "/api/v1/categories/slug/forwarding-check"))
+                .header("Forwarded", "for=192.0.2.10;proto=https;host=example.invalid")
+                .header("X-Forwarded-For", "192.0.2.11")
+                .header("X-Real-IP", "192.0.2.12")
+                .header("X-Forwarded-Proto", "https")
+                .header("X-Forwarded-Host", "example.invalid")
+                .header("X-Forwarded-Port", "443")
+                .GET()
+                .build();
+
+        try (var client = HttpClient.newHttpClient()) {
+            assertThat(client.send(request, HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(200);
+        }
+        assertThat(origin.get()).isEqualTo(new RequestOrigin("127.0.0.1", "http", false, "127.0.0.1", port));
+    }
+
+    private record RequestOrigin(String peerAddress, String scheme, boolean secure, String host, int port) {}
 
     private HttpResponse<String> get(String path) throws Exception {
         return get(path, null);
