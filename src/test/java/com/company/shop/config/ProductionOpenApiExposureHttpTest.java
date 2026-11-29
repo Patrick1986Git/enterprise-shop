@@ -106,8 +106,8 @@ import com.company.shop.security.jwt.JwtTokenProvider;
 @ActiveProfiles("prod")
 @MockitoBean(types = {
         ProductionDatabaseOwnershipValidator.class, ProductionDatabaseWaitPolicyValidator.class,
-        AuthService.class,
-        CategoryService.class, ProductService.class,
+        AuthService.class, ApplicationStatusService.class,
+        ProductService.class,
         ProductCatalogFacade.class, ProductReviewService.class, CartService.class, UserService.class,
         NotificationService.class, NotificationQueryService.class, NotificationAdminCommandService.class,
         NotificationAdminActionLogQueryService.class, OrderPlacedNotificationHandler.class,
@@ -139,7 +139,7 @@ class ProductionOpenApiExposureHttpTest {
     private JwtTokenProvider jwtTokenProvider;
 
     @MockitoBean
-    private ApplicationStatusService applicationStatusService;
+    private CategoryService categoryService;
 
     @MockitoBean
     private RoleRepository roleRepository;
@@ -200,7 +200,7 @@ class ProductionOpenApiExposureHttpTest {
     @Test
     void productionRequest_shouldKeepDirectConnectionMetadataWhenForwardingHeadersArePresent() throws Exception {
         AtomicReference<RequestOrigin> origin = new AtomicReference<>();
-        when(applicationStatusService.getApplicationStatus()).thenAnswer(invocation -> {
+        when(categoryService.findBySlug("forwarding-check")).thenAnswer(invocation -> {
             var attributes = (ServletRequestAttributes) RequestContextHolder.currentRequestAttributes();
             var request = attributes.getRequest();
             origin.set(new RequestOrigin(request.getRemoteAddr(), request.getScheme(), request.isSecure(),
@@ -208,7 +208,8 @@ class ProductionOpenApiExposureHttpTest {
             return null;
         });
 
-        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/v1/system/status"))
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port
+                        + "/api/v1/categories/slug/forwarding-check"))
                 .header("Forwarded", "for=192.0.2.10;proto=https;host=example.invalid")
                 .header("X-Forwarded-For", "192.0.2.11")
                 .header("X-Real-IP", "192.0.2.12")
