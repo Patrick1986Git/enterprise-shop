@@ -31,6 +31,8 @@
 			<hibernate-processor.version>7.4.13.Final</hibernate-processor.version>
 			<postgresql.version>42.7.12</postgresql.version>
 			<jacoco-maven-plugin.version>0.8.16</jacoco-maven-plugin.version>
+			<!-- Retain the reviewed Surefire plugin and provider paths. -->
+			<maven-surefire-plugin.version>3.5.6</maven-surefire-plugin.version>
 			<argLine></argLine>
 		</properties>
 
@@ -359,7 +361,7 @@
 			<plugin>
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-failsafe-plugin</artifactId>
-				<version>3.6.0</version>
+				<version>3.6.1</version>
 				<configuration>
 					<argLine>@{argLine} -javaagent:${settings.localRepository}/org/mockito/mockito-core/${mockito.version}/mockito-core-${mockito.version}.jar</argLine>
 					<includes>
