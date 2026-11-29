@@ -15,7 +15,7 @@
 	<parent>
 		<groupId>org.springframework.boot</groupId>
 		<artifactId>spring-boot-starter-parent</artifactId>
-		<version>4.1.1</version>
+		<version>4.2.0</version>
 		<relativePath />
 	</parent>
 
@@ -31,6 +31,8 @@
 			<hibernate-processor.version>7.4.13.Final</hibernate-processor.version>
 			<postgresql.version>42.7.12</postgresql.version>
 			<jacoco-maven-plugin.version>0.8.16</jacoco-maven-plugin.version>
+			<!-- Retain the reviewed Surefire plugin and provider paths. -->
+			<maven-surefire-plugin.version>3.5.6</maven-surefire-plugin.version>
 			<argLine></argLine>
 		</properties>
 

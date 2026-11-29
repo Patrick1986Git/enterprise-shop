@@ -264,7 +264,7 @@
   "inventory": {
     "agents": [
       "org.jacoco:org.jacoco.agent:jar:runtime:0.8.16",
-      "org.mockito:mockito-core:jar::5.23.0"
+      "org.mockito:mockito-core:jar::5.24.0"
     ],
     "booters": {
       "failsafe": [
@@ -275,7 +275,7 @@
         "org.apache.maven.surefire:surefire-junit-platform:jar::3.6.1",
         "org.apache.maven.surefire:surefire-logger-api:jar::3.6.1",
         "org.apache.maven.surefire:surefire-shared-utils:jar::3.6.1",
-        "org.junit.platform:junit-platform-launcher:jar::6.0.3"
+        "org.junit.platform:junit-platform-launcher:jar::6.1.3"
       ],
       "surefire": [
         "org.apache.maven.surefire:common-java5:jar::3.5.6",
@@ -285,7 +285,7 @@
         "org.apache.maven.surefire:surefire-junit-platform:jar::3.5.6",
         "org.apache.maven.surefire:surefire-logger-api:jar::3.5.6",
         "org.apache.maven.surefire:surefire-shared-utils:jar::3.5.6",
-        "org.junit.platform:junit-platform-launcher:jar::6.0.3"
+        "org.junit.platform:junit-platform-launcher:jar::6.1.3"
       ]
     },
     "components": [
@@ -340,8 +340,8 @@
       "commons-logging:commons-logging:jar::1.3.5",
       "eu.maveniverse.maven.domtrip:domtrip-core:jar::1.5.1",
       "eu.maveniverse.maven.domtrip:domtrip-maven:jar::1.5.1",
-      "io.micrometer:micrometer-commons:jar::1.16.7",
-      "io.micrometer:micrometer-observation:jar::1.16.7",
+      "io.micrometer:micrometer-commons:jar::1.18.0",
+      "io.micrometer:micrometer-observation:jar::1.18.0",
       "io.smallrye:jandex:jar::3.3.2",
       "jakarta.activation:jakarta.activation-api:jar::2.1.4",
       "jakarta.annotation:jakarta.annotation-api:jar::1.3.5",
@@ -366,9 +366,9 @@
       "org.apache.commons:commons-lang3:jar::3.18.0",
       "org.apache.commons:commons-lang3:jar::3.20.0",
       "org.apache.commons:commons-text:jar::1.12.0",
-      "org.apache.httpcomponents.client5:httpclient5:jar::5.6.4",
-      "org.apache.httpcomponents.core5:httpcore5-h2:jar::5.4.3",
-      "org.apache.httpcomponents.core5:httpcore5:jar::5.4.3",
+      "org.apache.httpcomponents.client5:httpclient5:jar::5.6.5",
+      "org.apache.httpcomponents.core5:httpcore5-h2:jar::5.4.4",
+      "org.apache.httpcomponents.core5:httpcore5:jar::5.4.4",
       "org.apache.httpcomponents:httpclient:jar::4.5.14",
       "org.apache.httpcomponents:httpcore:jar::4.4.16",
       "org.apache.maven.doxia:doxia-core:jar::2.0.0",
@@ -396,10 +396,10 @@
       "org.apache.maven.plugins:maven-clean-plugin:jar::3.5.0",
       "org.apache.maven.plugins:maven-compiler-plugin:jar::3.16.0",
       "org.apache.maven.plugins:maven-dependency-plugin:jar::3.11.0",
-      "org.apache.maven.plugins:maven-deploy-plugin:jar::3.1.4",
+      "org.apache.maven.plugins:maven-deploy-plugin:jar::3.2.0",
       "org.apache.maven.plugins:maven-enforcer-plugin:jar::3.6.3",
       "org.apache.maven.plugins:maven-failsafe-plugin:jar::3.6.1",
-      "org.apache.maven.plugins:maven-install-plugin:jar::3.1.4",
+      "org.apache.maven.plugins:maven-install-plugin:jar::3.2.0",
       "org.apache.maven.plugins:maven-jar-plugin:jar::3.5.1",
       "org.apache.maven.plugins:maven-resources-plugin:jar::3.5.0",
       "org.apache.maven.plugins:maven-shade-plugin:jar::3.6.0",
@@ -520,11 +520,10 @@
       "org.jdom:jdom2:jar::2.0.6.1",
       "org.jetbrains:annotations:jar::26.1.0",
       "org.jsoup:jsoup:jar::1.23.2",
-      "org.jspecify:jspecify:jar::1.0.0",
       "org.jspecify:jspecify:jar::1.0.1",
-      "org.junit.platform:junit-platform-launcher:jar::6.0.3",
+      "org.junit.platform:junit-platform-launcher:jar::6.1.3",
       "org.mapstruct:mapstruct-processor:jar::1.6.3",
-      "org.mockito:mockito-core:jar::5.23.0",
+      "org.mockito:mockito-core:jar::5.24.0",
       "org.nibor.autolink:autolink:jar::0.6.0",
       "org.ow2.asm:asm-commons:jar::9.11.1",
       "org.ow2.asm:asm-commons:jar::9.7",
@@ -538,14 +537,14 @@
       "org.slf4j:jcl-over-slf4j:jar::2.0.20",
       "org.slf4j:slf4j-api:jar::2.0.20",
       "org.sonatype.plexus:plexus-build-api:jar::0.0.7",
-      "org.springframework.boot:spring-boot-buildpack-platform:jar::4.1.1",
-      "org.springframework.boot:spring-boot-loader-tools:jar::4.1.1",
-      "org.springframework.boot:spring-boot-maven-plugin:jar::4.1.1",
-      "org.springframework:spring-aop:jar::7.0.9",
-      "org.springframework:spring-beans:jar::7.0.9",
-      "org.springframework:spring-context:jar::7.0.9",
-      "org.springframework:spring-core:jar::7.0.9",
-      "org.springframework:spring-expression:jar::7.0.9",
+      "org.springframework.boot:spring-boot-buildpack-platform:jar::4.2.0",
+      "org.springframework.boot:spring-boot-loader-tools:jar::4.2.0",
+      "org.springframework.boot:spring-boot-maven-plugin:jar::4.2.0",
+      "org.springframework:spring-aop:jar::7.1.0",
+      "org.springframework:spring-beans:jar::7.1.0",
+      "org.springframework:spring-context:jar::7.1.0",
+      "org.springframework:spring-core:jar::7.1.0",
+      "org.springframework:spring-expression:jar::7.1.0",
       "org.tomlj:tomlj:jar::1.0.0",
       "org.tukaani:xz:jar::1.11",
       "org.tukaani:xz:jar::1.12",
@@ -556,16 +555,16 @@
     "model_plugins": [
       "org.apache.maven.plugins:maven-clean-plugin:3.5.0",
       "org.apache.maven.plugins:maven-compiler-plugin:3.16.0",
-      "org.apache.maven.plugins:maven-deploy-plugin:3.1.4",
+      "org.apache.maven.plugins:maven-deploy-plugin:3.2.0",
       "org.apache.maven.plugins:maven-enforcer-plugin:3.6.3",
       "org.apache.maven.plugins:maven-failsafe-plugin:3.6.1",
-      "org.apache.maven.plugins:maven-install-plugin:3.1.4",
+      "org.apache.maven.plugins:maven-install-plugin:3.2.0",
       "org.apache.maven.plugins:maven-jar-plugin:3.5.1",
       "org.apache.maven.plugins:maven-resources-plugin:3.5.0",
       "org.apache.maven.plugins:maven-site-plugin:3.22.0",
       "org.apache.maven.plugins:maven-surefire-plugin:3.5.6",
       "org.jacoco:jacoco-maven-plugin:0.8.16",
-      "org.springframework.boot:spring-boot-maven-plugin:4.1.1"
+      "org.springframework.boot:spring-boot-maven-plugin:4.2.0"
     ],
     "plugins": {
       "org.apache.maven.plugins:maven-clean-plugin:3.5.0": {
@@ -712,16 +711,16 @@
           "org.tukaani:xz:jar::1.11"
         ]
       },
-      "org.apache.maven.plugins:maven-deploy-plugin:3.1.4": {
+      "org.apache.maven.plugins:maven-deploy-plugin:3.2.0": {
         "realm": [
-          "org.apache.maven.plugins:maven-deploy-plugin:jar::3.1.4",
+          "org.apache.maven.plugins:maven-deploy-plugin:jar::3.2.0",
           "org.codehaus.plexus:plexus-utils:jar::4.0.3",
           "org.codehaus.plexus:plexus-xml:jar::3.0.1"
         ],
         "resolved": [
-          "org.apache.maven.plugins:maven-deploy-plugin:jar::3.1.4",
-          "org.apache.maven.resolver:maven-resolver-api:jar::1.9.22",
-          "org.apache.maven.resolver:maven-resolver-util:jar::1.9.22",
+          "org.apache.maven.plugins:maven-deploy-plugin:jar::3.2.0",
+          "org.apache.maven.resolver:maven-resolver-api:jar::1.9.27",
+          "org.apache.maven.resolver:maven-resolver-util:jar::1.9.27",
           "org.codehaus.plexus:plexus-utils:jar::4.0.3",
           "org.codehaus.plexus:plexus-xml:jar::3.0.1"
         ]
@@ -784,16 +783,16 @@
           "org.slf4j:slf4j-api:jar::1.7.36"
         ]
       },
-      "org.apache.maven.plugins:maven-install-plugin:3.1.4": {
+      "org.apache.maven.plugins:maven-install-plugin:3.2.0": {
         "realm": [
-          "org.apache.maven.plugins:maven-install-plugin:jar::3.1.4",
+          "org.apache.maven.plugins:maven-install-plugin:jar::3.2.0",
           "org.codehaus.plexus:plexus-utils:jar::4.0.3",
           "org.codehaus.plexus:plexus-xml:jar::3.0.1"
         ],
         "resolved": [
-          "org.apache.maven.plugins:maven-install-plugin:jar::3.1.4",
-          "org.apache.maven.resolver:maven-resolver-api:jar::1.9.22",
-          "org.apache.maven.resolver:maven-resolver-util:jar::1.9.22",
+          "org.apache.maven.plugins:maven-install-plugin:jar::3.2.0",
+          "org.apache.maven.resolver:maven-resolver-api:jar::1.9.27",
+          "org.apache.maven.resolver:maven-resolver-util:jar::1.9.27",
           "org.codehaus.plexus:plexus-utils:jar::4.0.3",
           "org.codehaus.plexus:plexus-xml:jar::3.0.1"
         ]
@@ -1087,40 +1086,40 @@
           "org.slf4j:slf4j-api:jar::1.7.36"
         ]
       },
-      "org.springframework.boot:spring-boot-maven-plugin:4.1.1": {
+      "org.springframework.boot:spring-boot-maven-plugin:4.2.0": {
         "realm": [
           "com.fasterxml.jackson.core:jackson-annotations:jar::2.21",
           "com.google.code.findbugs:jsr305:jar::3.0.2",
           "commons-codec:commons-codec:jar::1.17.1",
           "commons-io:commons-io:jar::2.16.1",
           "commons-logging:commons-logging:jar::1.3.5",
-          "io.micrometer:micrometer-commons:jar::1.16.7",
-          "io.micrometer:micrometer-observation:jar::1.16.7",
+          "io.micrometer:micrometer-commons:jar::1.18.0",
+          "io.micrometer:micrometer-observation:jar::1.18.0",
           "net.java.dev.jna:jna-platform:jar::5.17.0",
           "net.java.dev.jna:jna:jar::5.17.0",
           "org.antlr:antlr4-runtime:jar::4.7.2",
           "org.apache.commons:commons-compress:jar::1.27.1",
           "org.apache.commons:commons-lang3:jar::3.16.0",
-          "org.apache.httpcomponents.client5:httpclient5:jar::5.6.4",
-          "org.apache.httpcomponents.core5:httpcore5-h2:jar::5.4.3",
-          "org.apache.httpcomponents.core5:httpcore5:jar::5.4.3",
+          "org.apache.httpcomponents.client5:httpclient5:jar::5.6.5",
+          "org.apache.httpcomponents.core5:httpcore5-h2:jar::5.4.4",
+          "org.apache.httpcomponents.core5:httpcore5:jar::5.4.4",
           "org.apache.maven.plugins:maven-shade-plugin:jar::3.6.0",
           "org.apache.maven.shared:maven-common-artifact-filters:jar::3.4.0",
           "org.codehaus.plexus:plexus-utils:jar::3.6.1",
           "org.jdom:jdom2:jar::2.0.6.1",
-          "org.jspecify:jspecify:jar::1.0.0",
+          "org.jspecify:jspecify:jar::1.0.1",
           "org.ow2.asm:asm-commons:jar::9.7",
           "org.ow2.asm:asm-tree:jar::9.7",
           "org.ow2.asm:asm:jar::9.7",
           "org.sonatype.plexus:plexus-build-api:jar::0.0.7",
-          "org.springframework.boot:spring-boot-buildpack-platform:jar::4.1.1",
-          "org.springframework.boot:spring-boot-loader-tools:jar::4.1.1",
-          "org.springframework.boot:spring-boot-maven-plugin:jar::4.1.1",
-          "org.springframework:spring-aop:jar::7.0.9",
-          "org.springframework:spring-beans:jar::7.0.9",
-          "org.springframework:spring-context:jar::7.0.9",
-          "org.springframework:spring-core:jar::7.0.9",
-          "org.springframework:spring-expression:jar::7.0.9",
+          "org.springframework.boot:spring-boot-buildpack-platform:jar::4.2.0",
+          "org.springframework.boot:spring-boot-loader-tools:jar::4.2.0",
+          "org.springframework.boot:spring-boot-maven-plugin:jar::4.2.0",
+          "org.springframework:spring-aop:jar::7.1.0",
+          "org.springframework:spring-beans:jar::7.1.0",
+          "org.springframework:spring-context:jar::7.1.0",
+          "org.springframework:spring-core:jar::7.1.0",
+          "org.springframework:spring-expression:jar::7.1.0",
           "org.tomlj:tomlj:jar::1.0.0",
           "org.vafer:jdependency:jar::2.10",
           "tools.jackson.core:jackson-core:jar::3.1.7",
@@ -1132,36 +1131,36 @@
           "commons-codec:commons-codec:jar::1.17.1",
           "commons-io:commons-io:jar::2.16.1",
           "commons-logging:commons-logging:jar::1.3.5",
-          "io.micrometer:micrometer-commons:jar::1.16.7",
-          "io.micrometer:micrometer-observation:jar::1.16.7",
+          "io.micrometer:micrometer-commons:jar::1.18.0",
+          "io.micrometer:micrometer-observation:jar::1.18.0",
           "net.java.dev.jna:jna-platform:jar::5.17.0",
           "net.java.dev.jna:jna:jar::5.17.0",
           "org.antlr:antlr4-runtime:jar::4.7.2",
           "org.apache.commons:commons-compress:jar::1.27.1",
           "org.apache.commons:commons-lang3:jar::3.16.0",
-          "org.apache.httpcomponents.client5:httpclient5:jar::5.6.4",
-          "org.apache.httpcomponents.core5:httpcore5-h2:jar::5.4.3",
-          "org.apache.httpcomponents.core5:httpcore5:jar::5.4.3",
+          "org.apache.httpcomponents.client5:httpclient5:jar::5.6.5",
+          "org.apache.httpcomponents.core5:httpcore5-h2:jar::5.4.4",
+          "org.apache.httpcomponents.core5:httpcore5:jar::5.4.4",
           "org.apache.maven.plugins:maven-shade-plugin:jar::3.6.0",
           "org.apache.maven.resolver:maven-resolver-api:jar::1.4.1",
           "org.apache.maven.resolver:maven-resolver-util:jar::1.4.1",
           "org.apache.maven.shared:maven-common-artifact-filters:jar::3.4.0",
           "org.codehaus.plexus:plexus-utils:jar::3.6.1",
           "org.jdom:jdom2:jar::2.0.6.1",
-          "org.jspecify:jspecify:jar::1.0.0",
+          "org.jspecify:jspecify:jar::1.0.1",
           "org.ow2.asm:asm-commons:jar::9.7",
           "org.ow2.asm:asm-tree:jar::9.7",
           "org.ow2.asm:asm:jar::9.7",
           "org.slf4j:slf4j-api:jar::1.7.36",
           "org.sonatype.plexus:plexus-build-api:jar::0.0.7",
-          "org.springframework.boot:spring-boot-buildpack-platform:jar::4.1.1",
-          "org.springframework.boot:spring-boot-loader-tools:jar::4.1.1",
-          "org.springframework.boot:spring-boot-maven-plugin:jar::4.1.1",
-          "org.springframework:spring-aop:jar::7.0.9",
-          "org.springframework:spring-beans:jar::7.0.9",
-          "org.springframework:spring-context:jar::7.0.9",
-          "org.springframework:spring-core:jar::7.0.9",
-          "org.springframework:spring-expression:jar::7.0.9",
+          "org.springframework.boot:spring-boot-buildpack-platform:jar::4.2.0",
+          "org.springframework.boot:spring-boot-loader-tools:jar::4.2.0",
+          "org.springframework.boot:spring-boot-maven-plugin:jar::4.2.0",
+          "org.springframework:spring-aop:jar::7.1.0",
+          "org.springframework:spring-beans:jar::7.1.0",
+          "org.springframework:spring-context:jar::7.1.0",
+          "org.springframework:spring-core:jar::7.1.0",
+          "org.springframework:spring-expression:jar::7.1.0",
           "org.tomlj:tomlj:jar::1.0.0",
           "org.vafer:jdependency:jar::2.10",
           "tools.jackson.core:jackson-core:jar::3.1.7",
@@ -1202,7 +1201,7 @@
         "org.apache.maven.surefire:surefire-junit-platform:jar::3.6.1",
         "org.apache.maven.surefire:surefire-logger-api:jar::3.6.1",
         "org.apache.maven.surefire:surefire-shared-utils:jar::3.6.1",
-        "org.junit.platform:junit-platform-launcher:jar::6.0.3"
+        "org.junit.platform:junit-platform-launcher:jar::6.1.3"
       ],
       "surefire": [
         "org.apache.maven.surefire:common-java5:jar::3.5.6",
@@ -1210,7 +1209,7 @@
         "org.apache.maven.surefire:surefire-junit-platform:jar::3.5.6",
         "org.apache.maven.surefire:surefire-logger-api:jar::3.5.6",
         "org.apache.maven.surefire:surefire-shared-utils:jar::3.5.6",
-        "org.junit.platform:junit-platform-launcher:jar::6.0.3"
+        "org.junit.platform:junit-platform-launcher:jar::6.1.3"
       ]
     }
   },
