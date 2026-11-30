@@ -342,8 +342,8 @@ def validate_pages_workflow(contents, build):
         errors.append("Pages action sequence and inputs must retain exact artifact identity and fail-closed digest validation")
 
     build_steps = workflow_steps(build)
-    source_ref = ("${{ github.event_name == 'schedule' && 'master' || github.event.pull_request.head.sha || "
-                  "github.event_name == 'push' && github.sha || github.ref }}")
+    source_ref = ("${{ github.event_name == 'push' && github.sha || github.event_name == 'schedule' && 'master' || "
+                  "github.event.pull_request.head.sha || github.ref }}")
     producers = [(fields, inputs) for fields, inputs in build_steps if fields.get("id") == "api-docs-site"]
     if (not build_steps or not (build_steps[0][0].get("uses") or "").startswith("actions/checkout@")
             or build_steps[0][0].keys() - {"name", "uses", "with"} or build_steps[0][0].get("with") != ""

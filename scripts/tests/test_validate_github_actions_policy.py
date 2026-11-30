@@ -256,7 +256,7 @@ class PagesWorkflowPolicyTest(unittest.TestCase):
     def test_build_artifact_is_qualified_and_unique_even_on_a_full_rerun(self):
         self.reject("name: api-docs-site-${{ github.run_attempt }}", "name: api-docs-site",
                     "Pages build artifact provenance")
-        self.reject("github.event_name == 'push' && github.sha || github.ref", "github.ref",
+        self.reject("github.event_name == 'push' && github.sha || ", "",
                     "Pages build artifact provenance")
         self.reject(self.BUILD_ID, "${{ needs.build.outputs.api-docs-site-id }}",
                     "Pages action sequence and inputs")
@@ -355,8 +355,8 @@ class GitHubActionsPolicyTest(unittest.TestCase):
             f"actions/checkout@{SHA}",
             "        with:\n"
             "          persist-credentials: false\n"
-            "          ref: ${{ github.event_name == 'schedule' && 'master' || github.event.pull_request.head.sha || "
-            "github.event_name == 'push' && github.sha || github.ref }}\n"
+            "          ref: ${{ github.event_name == 'push' && github.sha || github.event_name == 'schedule' && 'master' || "
+            "github.event.pull_request.head.sha || github.ref }}\n"
             "      - name: Validate live protected-master policy\n"
             "        run: python scripts/validate-master-protection.py --repository \"${{ github.repository }}\"\n"
             f"{build_java}"
