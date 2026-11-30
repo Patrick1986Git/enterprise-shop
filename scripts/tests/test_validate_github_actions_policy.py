@@ -210,6 +210,93 @@ class CodeQLWorkflowPolicyTest(unittest.TestCase):
         self.reject("github.event.pull_request.head.sha", "github.sha", "permissions and checkout")
 
 
+class PagesWorkflowPolicyTest(unittest.TestCase):
+    WORKFLOW = SCRIPT.parents[1] / ".github/workflows/ci.yml"
+    PAGES_NAME = "github-pages-${{ github.run_attempt }}"
+    BUILD_ID = "${{ needs.build.outputs.api-docs-site-id || 'missing' }}"
+
+    def setUp(self):
+        self.workflow = self.WORKFLOW.read_text()
+
+    def validate(self, contents):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "ci.yml"
+            path.write_text(contents, encoding="utf-8")
+            return POLICY.validate_workflows(Path(directory))
+
+    def reject(self, before, after, diagnostic):
+        self.assertIn(before, self.workflow)
+        errors = self.validate(self.workflow.replace(before, after, 1))
+        self.assertTrue(any(diagnostic in error for error in errors), errors)
+
+    def test_pages_uses_build_id_and_one_attempt_name(self):
+        self.assertIn(f"PAGES_ARTIFACT_NAME: {self.PAGES_NAME}", self.workflow)
+        self.assertIn(f"artifact-ids: {self.BUILD_ID}", self.workflow)
+        self.assertEqual([], self.validate(self.workflow))
+
+    def test_static_pages_name_is_rejected(self):
+        self.reject(self.PAGES_NAME, "github-pages", "Pages attempt name")
+
+    def test_pages_upload_and_deploy_must_share_the_name(self):
+        for key in ("name", "artifact_name"):
+            with self.subTest(key=key):
+                self.reject(f"          {key}: ${{{{ env.PAGES_ARTIFACT_NAME }}}}\n",
+                            f"          {key}: other-${{{{ github.run_attempt }}}}\n",
+                            "Pages action sequence and inputs")
+
+    def test_missing_build_or_pages_artifact_identity_is_rejected(self):
+        for line in (f"          artifact-ids: {self.BUILD_ID}\n",
+                     "          name: ${{ env.PAGES_ARTIFACT_NAME }}\n",
+                     "          artifact_name: ${{ env.PAGES_ARTIFACT_NAME }}\n"):
+            with self.subTest(line=line.strip()):
+                self.reject(line, "", "Pages action sequence and inputs")
+        self.reject("      api-docs-site-id: ${{ steps.api-docs-site.outputs.artifact-id }}\n",
+                    "", "Pages build artifact provenance")
+
+    def test_build_artifact_is_qualified_and_unique_even_on_a_full_rerun(self):
+        self.reject("name: api-docs-site-${{ github.run_attempt }}", "name: api-docs-site",
+                    "Pages build artifact provenance")
+        self.reject("github.event_name == 'push' && github.sha || ", "",
+                    "Pages build artifact provenance")
+        self.reject(self.BUILD_ID, "${{ needs.build.outputs.api-docs-site-id }}",
+                    "Pages action sequence and inputs")
+
+    def test_pages_requires_master_push_and_successful_build(self):
+        for line in ("    if: github.event_name == 'push' && github.ref == 'refs/heads/master'\n",
+                     "    needs: build\n"):
+            with self.subTest(line=line.strip()):
+                self.reject(line, "", "Pages master push and build dependency")
+        self.reject("  deploy-pages:\n", "  removed-pages:\n", "exactly one Pages deployment job")
+
+    def test_pages_rejects_expanded_permissions(self):
+        self.reject("      pages: write\n", "      pages: write\n      actions: write\n",
+                    "Pages permissions and deployment environment")
+
+    def test_pages_rejects_disabled_failure_handling(self):
+        for key in ("continue-on-error", '"continue-on-error"'):
+            with self.subTest(key=key):
+                self.reject("    needs: build\n", f"    needs: build\n    {key}: true\n",
+                            "Pages master push and build dependency")
+        self.reject("        id: deployment\n", "        id: deployment\n        continue-on-error: true\n",
+                    "Pages action sequence and inputs")
+        self.reject("        id: deployment\n", "        id: deployment\n        if: always()\n",
+                    "Pages action sequence and inputs")
+
+    def test_pages_requires_digest_errors_to_fail_the_job(self):
+        self.reject("          digest-mismatch: error\n", "          digest-mismatch: warn\n",
+                    "Pages action sequence and inputs")
+
+    def test_pages_policy_accepts_quoted_values_and_comments(self):
+        revised = self.workflow.replace("      pages: write", '      pages: "write" # deployment access')
+        revised = revised.replace(f"PAGES_ARTIFACT_NAME: {self.PAGES_NAME}",
+                                  f'PAGES_ARTIFACT_NAME: "{self.PAGES_NAME}"')
+        self.assertEqual([], self.validate(revised))
+
+    def test_pages_upload_runs_once_per_attempt(self):
+        self.reject("    needs: build\n", "    needs: build\n    strategy:\n      matrix:\n        copy: [1, 2]\n",
+                    "Pages master push and build dependency")
+
+
 class GitHubActionsPolicyTest(unittest.TestCase):
     def validate(self, contents, filename="fixture.yml"):
         with tempfile.TemporaryDirectory() as directory:
@@ -274,9 +361,18 @@ class GitHubActionsPolicyTest(unittest.TestCase):
             f"actions/checkout@{SHA}",
             "        with:\n"
             "          persist-credentials: false\n"
+            "          ref: ${{ github.event_name == 'push' && github.sha || github.event_name == 'schedule' && 'master' || "
+            "github.event.pull_request.head.sha || github.ref }}\n"
             "      - name: Validate live protected-master policy\n"
             "        run: python scripts/validate-master-protection.py --repository \"${{ github.repository }}\"\n"
             f"{build_java}"
+            "      - name: Upload static API docs site\n"
+            "        id: api-docs-site\n"
+            "        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9\n"
+            "        with:\n"
+            "          name: api-docs-site-${{ github.run_attempt }}\n"
+            "          path: target/generated-docs/site/**\n"
+            "          if-no-files-found: error\n"
             "  container-security:\n"
             "    steps:\n"
             "      - name: Checkout\n"
@@ -310,7 +406,11 @@ class GitHubActionsPolicyTest(unittest.TestCase):
             "          python scripts/validate_migration_compatibility.py \\\n"
             "            --base target/openapi-baseline-source \\\n"
             "            --candidate .\n",
-        ).removeprefix("jobs:\n").replace("  test:\n", "  build:\n", 1)
+        ).removeprefix("jobs:\n").replace(
+            "  test:\n", "  build:\n    outputs:\n"
+            "      api-docs-site-id: ${{ steps.api-docs-site.outputs.artifact-id }}\n", 1
+        )
+        _, pages_header, pages = PagesWorkflowPolicyTest.WORKFLOW.read_text().partition("\n  deploy-pages:\n")
         workflow = "permissions:\n  contents: read\njobs:\n" + dependency_review + build
         return workflow + (
             "  restore-pr-scope:\n"
@@ -346,7 +446,7 @@ class GitHubActionsPolicyTest(unittest.TestCase):
             "        run: ./scripts/restore-rehearsal.sh\n"
             "      - name: Run historical-forward PostgreSQL restore rehearsal\n"
             "        run: ./scripts/historical-forward-restore-rehearsal.sh\n"
-        )
+        ) + pages_header + pages
 
     def assert_rejects_java21_prerequisite(self, replace):
         contents = (SCRIPT.parents[1] / ".github/workflows/ci.yml").read_text()

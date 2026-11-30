@@ -230,13 +230,15 @@ jobs:
     if: github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    outputs:
+      api-docs-site-id: ${{ steps.api-docs-site.outputs.artifact-id }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ github.event_name == 'schedule' && 'master' || github.event.pull_request.head.sha || github.ref }}
+          ref: ${{ github.event_name == 'push' && github.sha || github.event_name == 'schedule' && 'master' || github.event.pull_request.head.sha || github.ref }}
 
       - name: Download same-run verified Trivy evidence
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -390,9 +392,10 @@ jobs:
           if-no-files-found: error
 
       - name: Upload static API docs site
+        id: api-docs-site
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: api-docs-site
+          name: api-docs-site-${{ github.run_attempt }}
           path: target/generated-docs/site/**
           if-no-files-found: error
 
@@ -1056,13 +1059,17 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
+    env:
+      PAGES_ARTIFACT_NAME: github-pages-${{ github.run_attempt }}
 
     steps:
       - name: Download static API docs site
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: api-docs-site
+          # An empty artifact-ids input makes the download action select all artifacts.
+          artifact-ids: ${{ needs.build.outputs.api-docs-site-id || 'missing' }}
           path: target/generated-docs/site
+          digest-mismatch: error
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
@@ -1070,8 +1077,11 @@ jobs:
       - name: Upload GitHub Pages artifact
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
+          name: ${{ env.PAGES_ARTIFACT_NAME }}
           path: target/generated-docs/site
 
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        with:
+          artifact_name: ${{ env.PAGES_ARTIFACT_NAME }}
