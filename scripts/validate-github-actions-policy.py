@@ -281,6 +281,7 @@ def workflow_fields(body, indent):
     """Read scalar fields of the reviewed block-style workflow mappings."""
     fields = {}
     for key, value in re.findall(rf"(?m)^ {{{indent}}}([^\s:#]+):[ \t]*([^\n]*)$", body):
+        key = key.strip("'\"")
         value = re.split(r"(?:^|[ \t]+)#", value, maxsplit=1)[0].strip()
         if len(value) >= 2 and value[0] in "'\"" and value[-1] == value[0]:
             value = value[1:-1]
@@ -290,7 +291,7 @@ def workflow_fields(body, indent):
 
 def workflow_section(body, indent, key):
     section = re.search(
-        rf"(?m)^ {{{indent}}}{key}:[ \t]*(?:#[^\n]*)?\n"
+        rf"(?m)^ {{{indent}}}(?P<quote>['\"]?){key}(?P=quote):[ \t]*(?:#[^\n]*)?\n"
         rf"(?P<body>(?: {{{indent + 2},}}\S[^\n]*\n|[ \t]*(?:#[^\n]*)?\n)*)", body + "\n"
     )
     return workflow_fields(section['body'], indent + 2) if section else {}
@@ -312,7 +313,7 @@ def validate_pages_workflow(contents, build):
     condition = (job.get("if") or "").removeprefix("${{").removesuffix("}}").split()
     master_push = "github.event_name == 'push' && github.ref == 'refs/heads/master'"
     if (condition != master_push.split() or job.get("needs") not in ("build", "[build]")
-            or "continue-on-error" in job):
+            or job.keys() & {"continue-on-error", "strategy"}):
         errors.append("Pages master push and build dependency must be mandatory")
     if (workflow_section(body, 4, "permissions") != {"contents": "read", "pages": "write", "id-token": "write"}
             or workflow_section(body, 4, "environment") != {

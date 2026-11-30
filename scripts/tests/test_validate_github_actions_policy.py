@@ -273,8 +273,10 @@ class PagesWorkflowPolicyTest(unittest.TestCase):
                     "Pages permissions and deployment environment")
 
     def test_pages_rejects_disabled_failure_handling(self):
-        self.reject("    needs: build\n", "    needs: build\n    continue-on-error: true\n",
-                    "Pages master push and build dependency")
+        for key in ("continue-on-error", '"continue-on-error"'):
+            with self.subTest(key=key):
+                self.reject("    needs: build\n", f"    needs: build\n    {key}: true\n",
+                            "Pages master push and build dependency")
         self.reject("        id: deployment\n", "        id: deployment\n        continue-on-error: true\n",
                     "Pages action sequence and inputs")
         self.reject("        id: deployment\n", "        id: deployment\n        if: always()\n",
@@ -289,6 +291,10 @@ class PagesWorkflowPolicyTest(unittest.TestCase):
         revised = revised.replace(f"PAGES_ARTIFACT_NAME: {self.PAGES_NAME}",
                                   f'PAGES_ARTIFACT_NAME: "{self.PAGES_NAME}"')
         self.assertEqual([], self.validate(revised))
+
+    def test_pages_upload_runs_once_per_attempt(self):
+        self.reject("    needs: build\n", "    needs: build\n    strategy:\n      matrix:\n        copy: [1, 2]\n",
+                    "Pages master push and build dependency")
 
 
 class GitHubActionsPolicyTest(unittest.TestCase):
