@@ -54,6 +54,9 @@ DEPENDENCY_REVIEW_JOB = re.compile(
 BUILD_JOB = re.compile(
     r"(?ms)^  build:\s*$\n(?P<body>.*?)(?=^  [A-Za-z0-9_-]+:\s*$|\Z)"
 )
+PAGES_JOB = re.compile(
+    r"(?ms)^  deploy-pages:\s*$\n(?P<body>.*?)(?=^  [A-Za-z0-9_-]+:\s*$|\Z)"
+)
 JAVA21_SETUP = "actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad"
 FULL_POLICY_SUITE = "python -m unittest discover -s scripts/tests -p 'test_*.py'"
 JAVA21_CHECKS = (
@@ -274,6 +277,92 @@ def java21_precedes_step(body, step_name, *, maven_cache, commands=()):
             and steps[readback_steps[0]].splitlines() == readback)
 
 
+def workflow_fields(body, indent):
+    """Read scalar fields of the reviewed block-style workflow mappings."""
+    fields = {}
+    for key, value in re.findall(rf"(?m)^ {{{indent}}}([^\s:#]+):[ \t]*([^\n]*)$", body):
+        value = re.split(r"(?:^|[ \t]+)#", value, maxsplit=1)[0].strip()
+        if len(value) >= 2 and value[0] in "'\"" and value[-1] == value[0]:
+            value = value[1:-1]
+        fields[key] = value if key not in fields else None
+    return fields
+
+
+def workflow_section(body, indent, key):
+    section = re.search(
+        rf"(?m)^ {{{indent}}}{key}:[ \t]*(?:#[^\n]*)?\n"
+        rf"(?P<body>(?: {{{indent + 2},}}\S[^\n]*\n|[ \t]*(?:#[^\n]*)?\n)*)", body + "\n"
+    )
+    return workflow_fields(section['body'], indent + 2) if section else {}
+
+
+def workflow_steps(body):
+    steps = re.split(r"(?m)^      - +", body)[1:]
+    return [(workflow_fields("        " + step, 8), workflow_section(step, 8, "with")) for step in steps]
+
+
+def validate_pages_workflow(contents, build):
+    errors = []
+    jobs = list(PAGES_JOB.finditer(contents))
+    if len(jobs) != 1:
+        return ["CI must define exactly one Pages deployment job"]
+
+    body = jobs[0]['body']
+    job = workflow_fields(body, 4)
+    condition = (job.get("if") or "").removeprefix("${{").removesuffix("}}").split()
+    master_push = "github.event_name == 'push' && github.ref == 'refs/heads/master'"
+    if (condition != master_push.split() or job.get("needs") not in ("build", "[build]")
+            or "continue-on-error" in job):
+        errors.append("Pages master push and build dependency must be mandatory")
+    if (workflow_section(body, 4, "permissions") != {"contents": "read", "pages": "write", "id-token": "write"}
+            or workflow_section(body, 4, "environment") != {
+                "name": "github-pages", "url": "${{ steps.deployment.outputs.page_url }}"
+            } or job.get("permissions") != "" or job.get("environment") != ""):
+        errors.append("Pages permissions and deployment environment must match the reviewed boundary")
+    if (job.get("env") != "" or workflow_section(body, 4, "env") != {
+            "PAGES_ARTIFACT_NAME": "github-pages-${{ github.run_attempt }}"
+    }):
+        errors.append("Pages attempt name must be defined once at job scope")
+
+    site_path = "target/generated-docs/site"
+    name = "${{ env.PAGES_ARTIFACT_NAME }}"
+    steps = workflow_steps(body)
+    for fields, _ in steps:
+        fields.pop("name", None)
+    if steps != [
+        ({"uses": "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333", "with": ""},
+         {"artifact-ids": "${{ needs.build.outputs.api-docs-site-id || 'missing' }}",
+          "path": site_path, "digest-mismatch": "error"}),
+        ({"uses": "actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d"}, {}),
+        ({"uses": "actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9", "with": ""},
+         {"name": name, "path": site_path}),
+        ({"uses": "actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346", "id": "deployment", "with": ""},
+         {"artifact_name": name}),
+    ]:
+        errors.append("Pages action sequence and inputs must retain exact artifact identity and fail-closed digest validation")
+
+    build_steps = workflow_steps(build)
+    source_ref = ("${{ github.event_name == 'schedule' && 'master' || github.event.pull_request.head.sha || "
+                  "github.event_name == 'push' && github.sha || github.ref }}")
+    producers = [(fields, inputs) for fields, inputs in build_steps if fields.get("id") == "api-docs-site"]
+    if (not build_steps or not (build_steps[0][0].get("uses") or "").startswith("actions/checkout@")
+            or build_steps[0][0].keys() - {"name", "uses", "with"} or build_steps[0][0].get("with") != ""
+            or build_steps[0][1] != {"persist-credentials": "false", "ref": source_ref}
+            or workflow_section(build, 4, "outputs").get("api-docs-site-id") !=
+                "${{ steps.api-docs-site.outputs.artifact-id }}"
+            or len(producers) != 1):
+        errors.append("Pages build artifact provenance requires the exact push source and successful build upload ID")
+    else:
+        fields, inputs = producers[0]
+        fields.pop("name", None)
+        if (fields != {"id": "api-docs-site", "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+                       "with": ""}
+                or inputs != {"name": "api-docs-site-${{ github.run_attempt }}", "path": f"{site_path}/**",
+                              "if-no-files-found": "error"}):
+            errors.append("Pages build artifact provenance requires the reviewed attempt-scoped site upload")
+    return errors
+
+
 def validate_workflows(workflows_dir, require_codeql=False):
     violations = []
     if require_codeql and not (workflows_dir / "codeql.yml").is_file():
@@ -303,6 +392,8 @@ def validate_workflows(workflows_dir, require_codeql=False):
             if not re.search(r"(?m)^permissions:\s*$\n  contents: read\s*$", contents):
                 violations.append(f"{path}: default workflow permissions must remain contents: read")
             build = BUILD_JOB.search(contents)
+            violations.extend(f"{path}: {error}" for error in validate_pages_workflow(
+                contents, build['body'] if build else ""))
             if (not build or
                     'python scripts/validate-master-protection.py --repository "${{ github.repository }}"'
                     not in build.group("body")):
