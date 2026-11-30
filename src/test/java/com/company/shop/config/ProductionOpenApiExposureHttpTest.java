@@ -164,8 +164,10 @@ class ProductionOpenApiExposureHttpTest {
                         Set.of(new SimpleGrantedAuthority(ROLE_ADMIN)),
                         0));
 
-        assertThat(get("/swagger-ui.html").statusCode()).isEqualTo(403);
-        assertThat(get("/swagger-ui.html", "admin-token").statusCode()).isEqualTo(404);
+        for (String endpoint : new String[] { "/swagger-ui.html", "/api-docs.yaml", "/api-docs.yaml/public-api" }) {
+            assertThat(get(endpoint).statusCode()).as("anonymous GET %s", endpoint).isEqualTo(403);
+            assertThat(get(endpoint, "admin-token").statusCode()).as("admin GET %s", endpoint).isEqualTo(404);
+        }
 
         for (String endpoint : new String[] {
                 "/swagger-ui/index.html",
@@ -183,6 +185,28 @@ class ProductionOpenApiExposureHttpTest {
         }) {
             assertThat(get(endpoint).statusCode()).as("anonymous GET %s", endpoint).isEqualTo(404);
             assertThat(get(endpoint, "admin-token").statusCode()).as("admin GET %s", endpoint).isEqualTo(404);
+        }
+    }
+
+    @Test
+    void productionLogin_shouldRejectYamlAndValidateJson() throws Exception {
+        URI loginUri = URI.create("http://127.0.0.1:" + port + "/api/v1/auth/login");
+        try (var client = HttpClient.newHttpClient()) {
+            for (String mediaType : new String[] { "application/yaml", "application/x-yaml", "text/yaml" }) {
+                var yaml = HttpRequest.newBuilder(loginUri)
+                        .header("Content-Type", mediaType)
+                        .POST(HttpRequest.BodyPublishers.ofString("email: sample@example.invalid\n"))
+                        .build();
+                assertThat(client.send(yaml, HttpResponse.BodyHandlers.discarding()).statusCode())
+                        .as("login with %s", mediaType)
+                        .isEqualTo(415);
+            }
+
+            var json = HttpRequest.newBuilder(loginUri)
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString("{\"email\":\"sample@example.invalid\"}"))
+                    .build();
+            assertThat(client.send(json, HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(400);
         }
     }
 

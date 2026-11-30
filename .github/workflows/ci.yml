@@ -860,7 +860,7 @@ jobs:
             -v /var/run/docker.sock:/var/run/docker.sock \
             -v "${PWD}/.tmp/container-security/trivy-cache:/root/.cache/trivy" \
             -v "${PWD}/.tmp/container-security/reports:/reports" \
-            "${TRIVY_IMAGE}" image --scanners vuln --severity HIGH,CRITICAL --exit-code 0 --format json --output /reports/enterprise-shop-app-trivy-raw.json enterprise-shop/app:ci
+            "${TRIVY_IMAGE}" image --scanners vuln --list-all-pkgs --ignorefile /dev/null --exit-code 0 --format json --output /reports/enterprise-shop-app-trivy-raw.json enterprise-shop/app:ci
           docker run --rm \
             -v /var/run/docker.sock:/var/run/docker.sock \
             -v "${PWD}/.tmp/container-security/trivy-cache:/root/.cache/trivy" \
@@ -967,7 +967,9 @@ jobs:
 
       - name: Validate raw reports against component-aware HIGH policy
         run: |
-          python scripts/validate-container-vulnerability-policy.py application .tmp/container-security/reports/enterprise-shop-app-trivy-raw.json
+          python scripts/validate-container-vulnerability-policy.py application .tmp/container-security/reports/enterprise-shop-app-trivy-raw.json \
+            --sbom .tmp/container-security/sbom/enterprise-shop-app.cdx.json \
+            --image-id "$(docker image inspect --format '{{.Id}}' enterprise-shop/app:ci)"
           python scripts/validate-container-vulnerability-policy.py postgres .tmp/container-security/reports/enterprise-shop-postgres-trivy-raw.json
 
       - name: Enforce builder HIGH and CRITICAL vulnerability policy

@@ -650,13 +650,13 @@ docker run --rm \
 
 Trivy scans both final images with the `vuln` scanner. The policy is:
 
-- Every application-image `HIGH` or `CRITICAL` vulnerability fails CI after raw reports and SBOMs are uploaded.
+- Every application-image `HIGH` or `CRITICAL` vulnerability fails CI after raw reports and SBOMs are uploaded. The application gate also requires a raw Trivy Java inventory with packaged application libraries and the same Maven PURLs, names and versions as the separately generated application CycloneDX SBOM. Both reports must identify the inspected application image.
 - PostgreSQL-image `HIGH` findings pass only when every finding is the `stdlib` component at `usr/local/bin/gosu`. Any HIGH in Alpine, PostgreSQL, another package, or another target fails CI.
 - The gosu source identity and upstream `govulncheck` steps are blocking and run before the component-aware PostgreSQL check. The path/package allowance is therefore valid only while that reachability check succeeds.
 - PostgreSQL `CRITICAL` vulnerabilities remain subject to the exact, time-bounded `.trivyignore.yaml` exception described below; all other CRITICAL findings fail CI.
 - Unfixed vulnerabilities are not ignored by default.
 - Individual CVEs must not be silently suppressed.
-- Raw scanner reports are evidence of everything Trivy detected; policy scans are the actionable gate after documented applicability analysis.
+- The raw application report retains all severities and uses an empty ignore file. Trivy's `UNKNOWN` severity remains visible in this evidence. An unrecognized severity, missing Java inventory or inconsistent application evidence fails validation.
 - Exceptions are not vulnerability fixes. An expired exception must be removed, renewed with fresh evidence, or replaced by a remediation before the expiry date. Trivy `0.75.0` requires `expired_at` in `.trivyignore.yaml` to be an RFC 3339 timestamp, so the configuration uses the end of the UTC calendar day.
 
 Local reproduction:
@@ -671,14 +671,14 @@ docker image inspect enterprise-shop/postgres:ci --format '{{json .Id}} {{json .
 docker run --rm --entrypoint gosu enterprise-shop/postgres:ci --version
 ```
 
-Raw reports without policy filtering:
+Generate the raw application report and the PostgreSQL HIGH/CRITICAL report:
 
 ```bash
 docker run --rm \
   -v /var/run/docker.sock:/var/run/docker.sock \
   -v "${PWD}/.tmp/container-security/trivy-cache:/root/.cache/trivy" \
   -v "${PWD}/.tmp/container-security/reports:/reports" \
-  local/enterprise-shop-trivy:sha256-3bfc5ae49d785032c0fd6f2adcbb1317b53487e13760fb029ed124f3f0ad81bb image --scanners vuln --severity HIGH,CRITICAL --exit-code 0 --format json --output /reports/enterprise-shop-app-trivy-raw.json enterprise-shop/app:ci
+  local/enterprise-shop-trivy:sha256-3bfc5ae49d785032c0fd6f2adcbb1317b53487e13760fb029ed124f3f0ad81bb image --scanners vuln --list-all-pkgs --ignorefile /dev/null --exit-code 0 --format json --output /reports/enterprise-shop-app-trivy-raw.json enterprise-shop/app:ci
 
 docker run --rm \
   -v /var/run/docker.sock:/var/run/docker.sock \
@@ -687,11 +687,13 @@ docker run --rm \
   local/enterprise-shop-trivy:sha256-3bfc5ae49d785032c0fd6f2adcbb1317b53487e13760fb029ed124f3f0ad81bb image --scanners vuln --severity HIGH,CRITICAL --exit-code 0 --format json --output /reports/enterprise-shop-postgres-trivy-raw.json enterprise-shop/postgres:ci
 ```
 
-Validate the unfiltered JSON evidence and run the final policy scans:
+Generate the application CycloneDX report using the [SBOM commands below](#sbom-artifacts), then validate the JSON evidence and run the final policy scans.
 
 ```bash
 python -m unittest discover -s scripts/tests -p 'test_*.py'
-python scripts/validate-container-vulnerability-policy.py application .tmp/container-security/reports/enterprise-shop-app-trivy-raw.json
+python scripts/validate-container-vulnerability-policy.py application .tmp/container-security/reports/enterprise-shop-app-trivy-raw.json \
+  --sbom .tmp/container-security/sbom/enterprise-shop-app.cdx.json \
+  --image-id "$(docker image inspect --format '{{.Id}}' enterprise-shop/app:ci)"
 python scripts/validate-container-vulnerability-policy.py postgres .tmp/container-security/reports/enterprise-shop-postgres-trivy-raw.json
 
 docker run --rm \
@@ -708,6 +710,15 @@ docker run --rm \
 ```
 
 Use `--show-suppressed` on the PostgreSQL policy scan so reviewers can see when the scoped gosu exception was applied.
+
+### Application Maven advisory coverage
+
+Trivy evaluates the vulnerability records available in its database revision. It uses the global GitHub Advisory Database for Maven publisher advisories. Database freshness verifies the age and acquisition of that revision. The application gate verifies image and package readback. A publisher advisory can still be absent from the source database, as the retained unfiltered application scans demonstrated for CVE-2026-110879. Dependency Review evaluates GitHub's dependency graph, which can omit runtime transitives present in the image. [Trivy advisory sources](https://trivy.dev/latest/docs/scanner/vulnerability/#data-sources) · [C60.1 baseline scanner evidence](https://github.com/Patrick1986Git/enterprise-shop/actions/runs/46355908906/artifacts/15350045987)
+
+The repository owner or reviewer reconciles known publisher advisories when reviewing a dependency update, before a release with a changed Maven inventory, and when a publisher or upstream database changes an open coverage gap. Use the retained application SBOM to check the exact group, artifact and resolved version against the publisher or CNA ranges. Verify qualifier or range ambiguities against Maven ordering and ask the publisher for clarification where needed. Record the publisher and global advisory identifiers, affected and fixed versions, severity, retrieval and review dates, source links, exact image/SBOM identity, affected PURLs and scanner/database evidence in the corresponding security review. Record unavailable or contradictory evidence explicitly. Close the upstream coverage item after the mapped record and scanner recognition are verified with affected and patched identities. Close an application exposure after a reviewed patch or dependency removal is verified in the packaged inventory.
+
+- CVE-2026-110879 affects the original Jackson 2 and Jackson 3 Databind identities. PR #518 installed the respective `2.21.9` and `3.1.9` application releases. Keep upstream ingestion under review while the publisher record is absent from the global feed. [FasterXML advisory](https://github.com/FasterXML/jackson-databind/security/advisories/GHSA-m8xf-2cr7-77ph) · [PR #518](https://github.com/Patrick1986Git/enterprise-shop/pull/518)
+- CVE-2026-115876 remains associated with the packaged `com.fasterxml.jackson.dataformat:jackson-dataformat-yaml:2.21.9` library. Its owning path is Springdoc through Swagger. The affected anchor-replay parser requires its dedicated factory. Spring MVC's generic YAML conversion is disabled at the application HTTP boundary. Springdoc still serializes its generated YAML through its own writer, and production disables its documentation endpoints. Spring Boot configuration loading uses SnakeYAML directly. Review a publisher-authorized 2.x fix when available and reassess reachability if any YAML input, mapper or converter is added. [FasterXML advisory](https://github.com/FasterXML/jackson-dataformats-text/security/advisories/GHSA-255r-36wv-4qpr)
 
 ## pgJDBC CVE-2026-54291 remediation
 
