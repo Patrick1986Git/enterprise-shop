@@ -10,6 +10,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -294,6 +295,16 @@ class OpenApiDocsSmokeTest {
         assertThat(pathKeys)
                 .as("Generated OpenAPI path keys: %s", pathKeys)
                 .anyMatch(path -> path.matches("^/api/v1/admin/categories/\\{[^/]+\\}$"));
+    }
+
+    @Test
+    void openApiDocs_shouldStillServeGeneratedYaml() throws Exception {
+        MvcResult result = mockMvc.perform(get(API_DOCS_ENDPOINT + ".yaml").with(user("docs-reviewer")))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", containsString("application/vnd.oai.openapi")))
+                .andReturn();
+
+        assertThat(result.getResponse().getContentAsString()).contains("openapi:", "paths:");
     }
 
     @Test
