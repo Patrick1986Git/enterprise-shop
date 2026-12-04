@@ -752,6 +752,18 @@ It logs the installed version and uses Alpine's installed-package check to requi
 updates. The existing raw-report, SBOM, and vulnerability policy gates verify the
 rebuilt image. [Alpine backport](https://github.com/alpinelinux/aports/commit/c7ab030c13f6ad20df0913a5f24c00734f214de8)
 
+## PostgreSQL BusyBox CVE-2026-140044 remediation
+
+CI #1362 reported HIGH `CVE-2026-140044` for `busybox`, `busybox-binsh`, and
+`ssl_client` at `1.37.0-r31` in the PostgreSQL 18 image on Alpine 3.24.4.
+The advisory concerns Alpine's `busybox-extras-openrc` HTTP service defaults.
+The PostgreSQL image uses its database entrypoint and has no OpenRC HTTP service
+installed. Alpine tracks the backport under the BusyBox source package, so all
+three installed packages receive the fixed revision through the existing
+targeted upgrade. The build logs their installed revisions and requires
+`1.37.0-r32` or later for each. The existing PostgreSQL vulnerability gates
+continue to evaluate the rebuilt image. [CVE record](https://www.cve.org/CVERecord?id=CVE-2026-140044) · [Alpine 3.24 backport](https://github.com/alpinelinux/aports/commit/b52cea3aa8201f39769a614bd1a3d422eafc8a1c)
+
 ## gosu GO-2026-6686 remediation
 
 [GO-2026-6686](https://vuln.go.dev/ID/GO-2026-6686.json), also
