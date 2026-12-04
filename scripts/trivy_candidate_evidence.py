@@ -3,6 +3,7 @@ import importlib.util
 import json
 import re
 import tempfile
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -16,6 +17,31 @@ BINARY = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(BINARY)
 require, sha = BUILD.require, BUILD.sha
 runtime_directory = BUILD.runtime_directory
+
+
+class DatabaseExpired(ValueError):
+    """The vulnerability database reached its NextUpdate deadline."""
+
+
+def validate_database(value, *, now=None):
+    now = datetime.now(timezone.utc) if now is None else now
+    try:
+        updated, next_update, downloaded = (datetime.fromisoformat(value[key].replace('Z', '+00:00'))
+                                           for key in ('UpdatedAt', 'NextUpdate', 'DownloadedAt'))
+    except (AttributeError, KeyError, TypeError, ValueError):
+        raise ValueError('Malformed vulnerability database timestamps') from None
+    require(type(value.get('Version')) is int and value['Version'] == 2, 'Wrong vulnerability database schema')
+    require(all(stamp.utcoffset() is not None for stamp in (updated, next_update, downloaded))
+            and updated <= downloaded <= now and downloaded < next_update
+            and next_update - updated <= timedelta(hours=48),
+            'Malformed vulnerability database timestamp ordering or update interval')
+    age = now - updated
+    if now >= next_update:
+        age_detail = f', age {age} reached the 48-hour limit' if age >= timedelta(hours=48) else ''
+        raise DatabaseExpired(f'Expired vulnerability database (NextUpdate {next_update.isoformat()}, '
+                              f'checked at {now.isoformat()}{age_detail})')
+    require(age < timedelta(hours=48), 'Excessive vulnerability database age')
+    return value
 
 
 def messages(data):
@@ -299,8 +325,8 @@ def validate_compatibility(directory, candidate, head, actual_images=False):
     compatibility = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(compatibility)
     require(result['reference_fixture'] == compatibility.REFERENCE, 'Unreviewed comparison scanner')
-    metadata = directory / 'database-metadata.json'
-    require(compatibility.database(metadata) == result['database'], 'Stale/manipulated compatibility database metadata')
+    metadata = json.loads((directory / 'database-metadata.json').read_text())
+    require(metadata == result['database'], 'Compatibility database metadata differs from its receipt')
     require(result['byte_inputs']['reference-rootfs/trivy'] == compatibility.REFERENCE_BINARY
             and result['byte_inputs']['candidate-rootfs/trivy'] == candidate['binary_sha256']
             and result['byte_inputs']['candidate.tar'] == candidate['archive_sha256'], 'Wrong compatibility executable/image bytes')
@@ -348,6 +374,7 @@ def validate_compatibility(directory, candidate, head, actual_images=False):
                 in set(map(tuple, cases['vulnerable']['blocked']))
                 and not cases['patched']['blocked'] and not cases['candidate-rootfs']['blocked']
                 and not cases['candidate-image']['blocked'], 'Wrong positive/negative scanner findings')
+    validate_database(metadata)
     return result
 
 

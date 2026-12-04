@@ -642,7 +642,7 @@ class BuilderCiPolicyTest(unittest.TestCase):
     def test_scheduled_protected_master_and_pr_source_coverage_remain_readonly(self):
         self.assertIn('cron: "23 4 * * 1"', self.workflow)
         self.assertNotIn('    if:', self.job.split('    steps:', 1)[0])
-        self.assertIn("github.event_name == 'schedule' && 'master' || github.event.pull_request.head.sha || github.ref", self.job)
+        self.assertIn('ref: ${{ github.event.pull_request.head.sha || github.sha }}', self.job)
         self.assertIn('persist-credentials: false', self.job)
         for disallowed in ('contents: write', 'secrets.', 'pull_request_target', 'continue-on-error'):
             self.assertNotIn(disallowed, self.job)

@@ -245,7 +245,13 @@ success and failure, existing output directories are rejected, and all three
 are excluded from uploaded evidence and the Docker build context. No host
 temporary root, checkout, socket or secrets are exposed through `/tmp`.
 
-Build and container-security depend on this job and download only artifacts from the same workflow run. Loaded source/SDK/binary evidence lives at `$RUNNER_TEMP/enterprise-shop-trivy` (locally, the system temporary directory), outside the checkout: upstream fixture symlinks remain intact without weakening the repository compiler-warning source-tree policy. The producer uses `.tmp/trivy-candidate` only in its dedicated job, which does not run Maven. `load-trivy-candidate.py` checks ordered payload chunks and their hashes, reconstructs original source and actual binary/image bytes, replays the independent trust and behavior evidence against the current checkout HEAD, and only then loads the local image. Collection upload remains mandatory on success. If the first upstream verification step fails before writing any evidence, its sanitized diagnostic is recorded in the job log. Partial collection evidence is uploaded when present and retained for fourteen days. Missing or changed source, manifest, builder, binary, image, package, function, advisory, provenance or behavior evidence blocks execution. Monday protected-master and exact-PR-head scans repeat this contract.
+Both `build` and `container-security` take the successful `trivy-candidate` job's handoff through `needs`. The handoff identifies the repository, workflow run, producer attempt, candidate HEAD, and exact artifact IDs for the collection and required chunks. Each upload name includes the producer attempt. The pinned download action verifies ZIP digests and the loader checks the complete set of attempt-scoped directories, ordered chunk hashes and reconstructed payload hash. The producer and consumers check out the immutable event SHA, using the PR head SHA for pull requests. Scheduled runs use the SHA of protected master recorded by the schedule event.
+
+Loaded source, SDK and binary evidence lives at `$RUNNER_TEMP/enterprise-shop-trivy` (locally, the system temporary directory), outside the checkout. The dedicated producer collects in `.tmp/trivy-candidate`. The loader reconstructs the original source and actual binary and image bytes and replays the independent trust and behavior checks against the checkout HEAD before loading the local image. Successful producers must upload the collection and every required chunk. Partial evidence from failed jobs is retained for fourteen days when present and cannot be selected through a successful producer handoff.
+
+GitHub preserves outputs for jobs it skips during a rerun. A consumer-only retry can therefore reuse a successful earlier producer in the same run while its evidence is fresh. The archived database must use schema 2, have ordered timestamps, be younger than 48 hours, have an update interval of at most 48 hours and satisfy `now < NextUpdate`. Artifact retention and database validity have separate deadlines.
+
+If the loader reports expiration, start a fresh CI run on the intended SHA or open the original run and rerun `trivy-candidate` with its dependents. From the CLI, use `gh run rerun "$run_id" --job "$producer_job_id"`, where the job ID is the numeric ID of `trivy-candidate` from the original run. This reruns the producer and its dependents on the original SHA. [GitHub Actions reruns](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs)
 
 #### GitHub API evidence acquisition
 
@@ -256,11 +262,12 @@ Each API GET gets at most three attempts within a 90-second wall-clock budget, i
 Authentication failures, ordinary permission denials, missing resources, unexpected redirects, malformed evidence and policy violations fail immediately. Exhausted retries also fail the check. There is no fallback to cached evidence or anonymous requests after authenticated failure. Acquisition errors include a status or reason without request headers or response contents.
 
 Normal CI collects Trivy resource evidence on its dedicated disposable GitHub-hosted
-runner. To verify and use that evidence locally, download the current checkout’s
-successful CI artifacts into `.tmp/trivy-downloads/<artifact-name>/` and run:
+runner. To verify and use that evidence locally, download the exact collection and
+payload artifacts from one successful producer on the current checkout SHA into
+`.tmp/trivy-downloads/<artifact-name>/`. Substitute its producer attempt below.
 
 ```bash
-python scripts/load-trivy-candidate.py
+python scripts/load-trivy-candidate.py --producer-attempt "$producer_attempt"
 export TRIVY_IMAGE=local/enterprise-shop-trivy:sha256-3bfc5ae49d785032c0fd6f2adcbb1317b53487e13760fb029ed124f3f0ad81bb
 ```
 
