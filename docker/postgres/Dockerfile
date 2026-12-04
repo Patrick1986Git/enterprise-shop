@@ -43,9 +43,9 @@ LABEL org.opencontainers.image.title="Enterprise Shop PostgreSQL" \
 ARG TSEARCH_DIR=/usr/local/share/postgresql/tsearch_data
 
 RUN --mount=type=secret,id=proxy_ca,target=/etc/ssl/certs/ca-certificates.crt \
-    apk upgrade --no-cache brotli-libs c-ares libcrypto3 libcurl libssl3 libuuid libxml2 \
-    && apk list --installed libxml2 \
-    && apk info --exists 'libxml2>=2.13.9-r3'
+    apk upgrade --no-cache brotli-libs busybox busybox-binsh c-ares libcrypto3 libcurl libssl3 libuuid libxml2 ssl_client \
+    && apk list --installed busybox busybox-binsh libxml2 ssl_client \
+    && apk info --exists 'busybox>=1.37.0-r32' 'busybox-binsh>=1.37.0-r32' 'libxml2>=2.13.9-r3' 'ssl_client>=1.37.0-r32'
 
 COPY --from=gosu-builder --chmod=0755 /out/gosu /usr/local/bin/gosu
 
