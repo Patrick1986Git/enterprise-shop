@@ -224,9 +224,15 @@ class PagesWorkflowPolicyTest(unittest.TestCase):
             path.write_text(contents, encoding="utf-8")
             return POLICY.validate_workflows(Path(directory))
 
-    def reject(self, before, after, diagnostic):
-        self.assertIn(before, self.workflow)
-        errors = self.validate(self.workflow.replace(before, after, 1))
+    def reject(self, before, after, diagnostic, job=None):
+        if job:
+            match = job.search(self.workflow)
+            self.assertIn(before, match[0])
+            changed = self.workflow[:match.start()] + match[0].replace(before, after, 1) + self.workflow[match.end():]
+        else:
+            self.assertIn(before, self.workflow)
+            changed = self.workflow.replace(before, after, 1)
+        errors = self.validate(changed)
         self.assertTrue(any(diagnostic in error for error in errors), errors)
 
     def test_pages_uses_build_id_and_one_attempt_name(self):
@@ -256,8 +262,8 @@ class PagesWorkflowPolicyTest(unittest.TestCase):
     def test_build_artifact_is_qualified_and_unique_even_on_a_full_rerun(self):
         self.reject("name: api-docs-site-${{ github.run_attempt }}", "name: api-docs-site",
                     "Pages build artifact provenance")
-        self.reject("github.event_name == 'push' && github.sha || ", "",
-                    "Pages build artifact provenance")
+        self.reject("github.event.pull_request.head.sha || github.sha", "github.ref",
+                    "Pages build artifact provenance", job=POLICY.BUILD_JOB)
         self.reject(self.BUILD_ID, "${{ needs.build.outputs.api-docs-site-id }}",
                     "Pages action sequence and inputs")
 
@@ -284,7 +290,7 @@ class PagesWorkflowPolicyTest(unittest.TestCase):
 
     def test_pages_requires_digest_errors_to_fail_the_job(self):
         self.reject("          digest-mismatch: error\n", "          digest-mismatch: warn\n",
-                    "Pages action sequence and inputs")
+                    "Pages action sequence and inputs", job=POLICY.PAGES_JOB)
 
     def test_pages_policy_accepts_quoted_values_and_comments(self):
         revised = self.workflow.replace("      pages: write", '      pages: "write" # deployment access')
@@ -321,7 +327,7 @@ class GitHubActionsPolicyTest(unittest.TestCase):
         suite += "".join(f"          {line}\n" for line in (*POLICY.JAVA21_CHECKS, POLICY.FULL_POLICY_SUITE))
         return setup + "\n", suite + "\n"
 
-    def ci_workflow(self, ref, container_ref="${{ github.event_name == 'schedule' && 'master' || github.event.pull_request.head.sha || github.ref }}"):
+    def ci_workflow(self, ref, container_ref=POLICY.TRIVY_SOURCE_REF):
         dependency_review = (
             "  dependency-review:\n"
             "    if: github.event_name == 'pull_request'\n"
@@ -357,12 +363,16 @@ class GitHubActionsPolicyTest(unittest.TestCase):
         )
         build_java = "".join(self.java21_steps("Test CI policy tooling", maven_cache=True))
         container_java = "".join(self.java21_steps("Test component-aware vulnerability policy", maven_cache=False))
+        production = PagesWorkflowPolicyTest.WORKFLOW.read_text()
+        producer = production[production.index("  trivy-candidate:\n"):production.index("  build:\n")]
+        handoff = production[production.index("      - name: Check Trivy producer handoff\n"):
+                             production.index("      - name: Validate live protected-master policy\n")]
         build = self.workflow(
             f"actions/checkout@{SHA}",
             "        with:\n"
             "          persist-credentials: false\n"
-            "          ref: ${{ github.event_name == 'push' && github.sha || github.event_name == 'schedule' && 'master' || "
-            "github.event.pull_request.head.sha || github.ref }}\n"
+            f"          ref: {POLICY.TRIVY_SOURCE_REF}\n"
+            f"{handoff}"
             "      - name: Validate live protected-master policy\n"
             "        run: python scripts/validate-master-protection.py --repository \"${{ github.repository }}\"\n"
             f"{build_java}"
@@ -374,12 +384,14 @@ class GitHubActionsPolicyTest(unittest.TestCase):
             "          path: target/generated-docs/site/**\n"
             "          if-no-files-found: error\n"
             "  container-security:\n"
+            "    needs: trivy-candidate\n"
             "    steps:\n"
             "      - name: Checkout\n"
             f"        uses: actions/checkout@{SHA}\n"
             "        with:\n"
             "          persist-credentials: false\n"
             f"          ref: {container_ref}\n"
+            f"{handoff}"
             f"{container_java}"
             "      - name: Checkout protected-master OpenAPI baseline source\n"
             "        if: github.event_name == 'pull_request'\n"
@@ -407,11 +419,11 @@ class GitHubActionsPolicyTest(unittest.TestCase):
             "            --base target/openapi-baseline-source \\\n"
             "            --candidate .\n",
         ).removeprefix("jobs:\n").replace(
-            "  test:\n", "  build:\n    outputs:\n"
+            "  test:\n", "  build:\n    needs: trivy-candidate\n    outputs:\n"
             "      api-docs-site-id: ${{ steps.api-docs-site.outputs.artifact-id }}\n", 1
         )
-        _, pages_header, pages = PagesWorkflowPolicyTest.WORKFLOW.read_text().partition("\n  deploy-pages:\n")
-        workflow = "permissions:\n  contents: read\njobs:\n" + dependency_review + build
+        _, pages_header, pages = production.partition("\n  deploy-pages:\n")
+        workflow = "permissions:\n  contents: read\njobs:\n" + dependency_review + producer + build
         return workflow + (
             "  restore-pr-scope:\n"
             "    if: github.event_name == 'pull_request'\n"
@@ -567,22 +579,22 @@ class GitHubActionsPolicyTest(unittest.TestCase):
         self.assertEqual([], self.validate(workflow))
 
     def test_container_security_checkout_preserves_event_ref_semantics(self):
-        expression = "${{ github.event_name == 'schedule' && 'master' || github.event.pull_request.head.sha || github.ref }}"
+        expression = POLICY.TRIVY_SOURCE_REF
         restore_expression = "${{ github.event_name == 'schedule' && 'master' || github.event_name == 'pull_request' && github.sha || github.ref }}"
         self.assertEqual([], self.validate(self.ci_workflow(restore_expression, expression), "ci.yml"))
 
         refs = {
-            "schedule": ("refs/heads/ignored", "master"),
-            "workflow_dispatch": ("refs/heads/ratchet", "refs/heads/ratchet"),
-            "pull_request": ("refs/pull/294/merge", "candidate-head-sha"),
-            "push": ("refs/heads/master", "refs/heads/master"),
+            "schedule": ("protected-master-event-sha", "protected-master-event-sha"),
+            "workflow_dispatch": ("selected-ref-event-sha", "selected-ref-event-sha"),
+            "pull_request": ("merge-event-sha", "candidate-head-sha"),
+            "push": ("protected-push-event-sha", "protected-push-event-sha"),
         }
-        for event_name, (github_ref, expected) in refs.items():
+        for event_name, (github_sha, expected) in refs.items():
             with self.subTest(event_name=event_name):
                 self.assertEqual(
                     expected,
                     POLICY.resolve_container_security_checkout_ref(
-                        expression, event_name, github_ref, "candidate-head-sha"
+                        expression, event_name, github_sha, "candidate-head-sha"
                     ),
                 )
 
@@ -753,6 +765,70 @@ class GitHubActionsPolicyTest(unittest.TestCase):
         )
         violations = self.validate(workflow, "ci.yml")
         self.assertTrue(any("Flyway compatibility policy" in violation for violation in violations))
+
+
+class TrivyWorkflowPolicyTest(unittest.TestCase):
+    def setUp(self):
+        self.workflow = PagesWorkflowPolicyTest.WORKFLOW.read_text()
+
+    def test_both_consumers_share_exact_id_and_producer_success_contract(self):
+        self.assertEqual([], POLICY.validate_trivy_handoff(self.workflow))
+        for name, next_job in (("build", "docker-validation"), ("container-security", "deploy-pages")):
+            prefix, header, rest = self.workflow.partition(f"  {name}:\n")
+            body, footer, suffix = rest.partition(f"  {next_job}:\n")
+            for old, new in (
+                ("    needs: trivy-candidate\n", ""),
+                (POLICY.TRIVY_SOURCE_REF, "${{ github.ref }}"),
+                ("needs.trivy-candidate.result", "'success'"),
+                ("needs.trivy-candidate.outputs.handoff", "github.run_attempt"),
+                ("          artifact-ids: ${{ steps.trivy-handoff.outputs.artifact-ids || 'missing' }}",
+                 "          pattern: trivy-candidate-*"),
+                ("          digest-mismatch: error\n", "          digest-mismatch: warn\n"),
+                ("          path: .tmp/trivy-downloads\n",
+                 "          path: .tmp/trivy-downloads\n          run-id: 12345\n"),
+                ("--expected-chunks", "--directory"),
+            ):
+                with self.subTest(job=name, input=old):
+                    self.assertIn(old, body)
+                    changed = prefix + header + body.replace(old, new, 1) + footer + suffix
+                    errors = POLICY.validate_trivy_handoff(changed)
+                    self.assertTrue(any(f"Trivy handoff in {name}" in error for error in errors), errors)
+
+    def test_producer_cannot_publish_early_or_take_ids_from_another_slot(self):
+        for old, new in (
+            ("        id: trivy-handoff\n        env:\n          TRIVY_COLLECTION_ID:",
+             "        id: trivy-handoff\n        if: always()\n        env:\n          TRIVY_COLLECTION_ID:"),
+            ("steps.payload-11.outputs.artifact-id", "steps.payload-10.outputs.artifact-id"),
+            ("trivy-candidate-collection-attempt-${{ github.run_attempt }}", "trivy-candidate-collection"),
+            ("trivy-candidate-payload-01-attempt-${{ github.run_attempt }}", "trivy-candidate-payload-01"),
+            ("      handoff: ${{ steps.trivy-handoff.outputs.handoff }}\n", ""),
+        ):
+            with self.subTest(input=old):
+                self.assertIn(old, self.workflow)
+                self.assertTrue(POLICY.validate_trivy_handoff(self.workflow.replace(old, new, 1)))
+
+    def test_failure_uploads_require_available_evidence_and_success_uploads_are_mandatory(self):
+        mandatory = (
+            "Upload Trivy candidate collection evidence", "Upload Ryuk compatibility evidence",
+            "Upload build-tool security evidence", "Upload unpublished Ryuk candidate proof",
+            "Upload actual image scanner compatibility", "Upload builder security evidence",
+            "Upload auxiliary container evidence before policy", "Upload auxiliary Ryuk image payload",
+            "Upload auxiliary container policy decision",
+        )
+        for name in mandatory:
+            with self.subTest(upload=name):
+                body = self.workflow.split(f"      - name: {name}\n", 1)[1].split("\n\n", 1)[0]
+                self.assertIn("always() && (success() || hashFiles(", body)
+                self.assertIn("!= '')", body)
+                self.assertIn("if-no-files-found: error", body)
+                paths = body.split("\n          path: ", 1)[1].splitlines()
+                paths = [paths[0]] if paths[0] != "|" else [
+                    line.strip() for line in paths[1:] if line.startswith("            ")]
+                for path in paths:
+                    self.assertIn(repr(path), body.split("        uses:", 1)[0])
+        body = self.workflow.split("      - name: Upload builder policy decision\n", 1)[1].split("\n\n", 1)[0]
+        self.assertIn("always() && hashFiles('.tmp/container-security/builder/policy-result.json') != ''", body)
+        self.assertIn("if-no-files-found: warn", body)
 
 
 if __name__ == "__main__":
