@@ -27,10 +27,7 @@ CHECKOUT_STEP = re.compile(
     r"(?ms)^      - name: Checkout\s*$\n(?P<body>.*?)(?=^      - |\Z)"
 )
 CHECKOUT_REF = re.compile(r"(?m)^          ref:\s*(?P<value>.+?)\s*$")
-SCHEDULE_CHECKOUT_REF = re.compile(
-    r"^\$\{\{\s*github\.event_name\s*==\s*(['\"])schedule\1\s*&&\s*"
-    r"(['\"])master\2\s*\|\|\s*github\.event\.pull_request\.head\.sha\s*\|\|\s*github\.ref\s*\}\}$"
-)
+TRIVY_SOURCE_REF = "${{ github.event.pull_request.head.sha || github.sha }}"
 RESTORE_CHECKOUT_REF = re.compile(
     r"^\$\{\{\s*github\.event_name\s*==\s*(['\"])schedule\1\s*&&\s*"
     r"(['\"])master\2\s*\|\|\s*github\.event_name\s*==\s*(['\"])pull_request\3\s*&&\s*"
@@ -56,6 +53,9 @@ BUILD_JOB = re.compile(
 )
 PAGES_JOB = re.compile(
     r"(?ms)^  deploy-pages:\s*$\n(?P<body>.*?)(?=^  [A-Za-z0-9_-]+:\s*$|\Z)"
+)
+TRIVY_PRODUCER_JOB = re.compile(
+    r"(?ms)^  trivy-candidate:\s*$\n(?P<body>.*?)(?=^  [A-Za-z0-9_-]+:\s*$|\Z)"
 )
 JAVA21_SETUP = "actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad"
 FULL_POLICY_SUITE = "python -m unittest discover -s scripts/tests -p 'test_*.py'"
@@ -225,17 +225,15 @@ def restore_rehearsal_checkout_ref(path):
     return ref_match.group("value").strip() if ref_match else None
 
 
-def resolve_container_security_checkout_ref(expression, event_name, github_ref, pr_head_sha=None):
-    """Resolve protected-master schedule, exact PR head, and selected dispatch ref."""
-    if not expression or not SCHEDULE_CHECKOUT_REF.fullmatch(expression):
+def resolve_container_security_checkout_ref(expression, event_name, github_sha, pr_head_sha=None):
+    """Resolve the immutable event source for the scanner and its consumers."""
+    if expression != TRIVY_SOURCE_REF:
         raise ValueError("unsupported container-security checkout ref expression")
-    if event_name == "schedule":
-        return "master"
     if event_name == "pull_request":
         if not pr_head_sha:
             raise ValueError("missing immutable pull-request head SHA")
         return pr_head_sha
-    return github_ref
+    return github_sha
 
 
 def resolve_restore_checkout_ref(expression, event_name, github_ref, github_sha):
@@ -302,6 +300,72 @@ def workflow_steps(body):
     return [(workflow_fields("        " + step, 8), workflow_section(step, 8, "with")) for step in steps]
 
 
+def validate_trivy_handoff(contents):
+    loader = "python scripts/load-trivy-candidate.py"
+    upload = "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"
+    download = "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333"
+    checkout = {"persist-credentials": "false", "ref": TRIVY_SOURCE_REF}
+    errors = []
+    producers = list(TRIVY_PRODUCER_JOB.finditer(contents))
+    if len(producers) != 1:
+        return ["Trivy handoff requires exactly one producer job"]
+    producer = producers[0]["body"]
+    steps = workflow_steps(producer)
+    if (len(steps) < 15 or steps[0][1] != checkout
+            or workflow_fields(producer, 4).get("continue-on-error", "false") != "false"
+            or workflow_section(producer, 4, "outputs") != {"handoff": "${{ steps.trivy-handoff.outputs.handoff }}"}
+            or set(steps[-1][0]) != {"name", "id", "env", "run"}
+            or steps[-1][0]["id"] != "trivy-handoff"
+            or steps[-1][0]["run"] != loader + " --publish-handoff .tmp/trivy-candidate/transport.json"):
+        errors.append("Trivy handoff must be published as the final step of the successful exact-HEAD producer")
+    else:
+        publish = re.split(r"(?m)^      - +", producer)[-1]
+        outputs = {"TRIVY_COLLECTION_ID": "${{ steps.collection.outputs.artifact-id }}"}
+        collection_fields, collection_inputs = steps[-14]
+        if (collection_fields.get("id") != "collection" or collection_fields.get("uses") != upload
+                or collection_fields.get("continue-on-error", "false") != "false"
+                or collection_inputs.get("name") != "trivy-candidate-collection-attempt-${{ github.run_attempt }}"
+                or collection_inputs.get("if-no-files-found") != "error" or "overwrite" in collection_inputs):
+            errors.append("Trivy handoff requires a mandatory attempt-scoped collection upload")
+        for i, (fields, inputs) in enumerate(steps[-13:-1]):
+            slot = f"{i:02d}"
+            path = f".tmp/trivy-candidate/transport/{slot}"
+            outputs[f"TRIVY_PAYLOAD_{slot}"] = "${{ steps.payload-" + slot + ".outputs.artifact-id }}"
+            if ({k: v for k, v in fields.items() if k != "name"} != {
+                    "id": f"payload-{slot}", "uses": upload, "with": "",
+                    "if": f"always() && hashFiles('{path}') != ''"}
+                    or inputs != {"name": f"trivy-candidate-payload-{slot}-attempt-" + "${{ github.run_attempt }}",
+                                  "path": path, "if-no-files-found": "error", "retention-days": "14"}):
+                errors.append(f"Trivy handoff requires the attempt-scoped payload upload for slot {slot}")
+        if workflow_section(publish, 8, "env") != outputs:
+            errors.append("Trivy handoff must publish only the collection and individual payload upload IDs")
+
+    check_env = {"TRIVY_PRODUCER_RESULT": "${{ needs.trivy-candidate.result }}",
+                 "TRIVY_PRODUCER_HANDOFF": "${{ needs.trivy-candidate.outputs.handoff }}"}
+    load_env = {"TRIVY_PRODUCER_ATTEMPT": "${{ steps.trivy-handoff.outputs.attempt }}",
+                "TRIVY_EXPECTED_CHUNKS": "${{ steps.trivy-handoff.outputs.chunks }}"}
+    for name, pattern in (("build", BUILD_JOB), ("container-security", CONTAINER_SECURITY_JOB)):
+        job = pattern.search(contents)
+        body = job["body"] if job else ""
+        steps = workflow_steps(body)
+        blocks = re.split(r"(?m)^      - +", body)[1:]
+        fields = workflow_fields(body, 4)
+        if (len(steps) < 4 or fields.get("needs") != "trivy-candidate"
+                or fields.get("continue-on-error", "false") != "false" or steps[0][1] != checkout
+                or [{k: v for k, v in fields.items() if k != "name"} for fields, _ in steps[1:4]] != [
+                    {"id": "trivy-handoff", "env": "", "run": loader + " --check-handoff"},
+                    {"uses": download, "with": ""},
+                    {"env": "", "run": loader + ' --producer-attempt "$TRIVY_PRODUCER_ATTEMPT"'
+                     ' --expected-chunks "$TRIVY_EXPECTED_CHUNKS"'}]
+                or workflow_section(blocks[1], 8, "env") != check_env
+                or steps[2][1] != {"artifact-ids": "${{ steps.trivy-handoff.outputs.artifact-ids || 'missing' }}",
+                                  "digest-mismatch": "error", "path": ".tmp/trivy-downloads"}
+                or workflow_section(blocks[3], 8, "env") != load_env):
+            errors.append(f"Trivy handoff in {name} must check the successful producer output, download exact "
+                          "same-run IDs with mandatory digests, and validate the producer attempt before loading")
+    return errors
+
+
 def validate_pages_workflow(contents, build):
     errors = []
     jobs = list(PAGES_JOB.finditer(contents))
@@ -343,12 +407,10 @@ def validate_pages_workflow(contents, build):
         errors.append("Pages action sequence and inputs must retain exact artifact identity and fail-closed digest validation")
 
     build_steps = workflow_steps(build)
-    source_ref = ("${{ github.event_name == 'push' && github.sha || github.event_name == 'schedule' && 'master' || "
-                  "github.event.pull_request.head.sha || github.ref }}")
     producers = [(fields, inputs) for fields, inputs in build_steps if fields.get("id") == "api-docs-site"]
     if (not build_steps or not (build_steps[0][0].get("uses") or "").startswith("actions/checkout@")
             or build_steps[0][0].keys() - {"name", "uses", "with"} or build_steps[0][0].get("with") != ""
-            or build_steps[0][1] != {"persist-credentials": "false", "ref": source_ref}
+            or build_steps[0][1] != {"persist-credentials": "false", "ref": TRIVY_SOURCE_REF}
             or workflow_section(build, 4, "outputs").get("api-docs-site-id") !=
                 "${{ steps.api-docs-site.outputs.artifact-id }}"
             or len(producers) != 1):
@@ -395,6 +457,7 @@ def validate_workflows(workflows_dir, require_codeql=False):
             build = BUILD_JOB.search(contents)
             violations.extend(f"{path}: {error}" for error in validate_pages_workflow(
                 contents, build['body'] if build else ""))
+            violations.extend(f"{path}: {error}" for error in validate_trivy_handoff(contents))
             if (not build or
                     'python scripts/validate-master-protection.py --repository "${{ github.repository }}"'
                     not in build.group("body")):
@@ -441,10 +504,10 @@ def validate_workflows(workflows_dir, require_codeql=False):
                     "fail for HIGH/CRITICAL findings in every dependency scope, and leave license policy disabled"
                 )
             checkout_ref = container_security_checkout_ref(path)
-            if not checkout_ref or not SCHEDULE_CHECKOUT_REF.fullmatch(checkout_ref):
+            if checkout_ref != TRIVY_SOURCE_REF:
                 violations.append(
-                    f"{path}: container-security checkout must use master only for schedule "
-                    "the immutable head SHA for pull_request, and github.ref for workflow_dispatch and push"
+                    f"{path}: container-security checkout must use the exact PR head for pull_request "
+                    "and the immutable event SHA for schedule, workflow_dispatch and push"
                 )
             rehearsal_ref = restore_rehearsal_checkout_ref(path)
             if not rehearsal_ref or not RESTORE_CHECKOUT_REF.fullmatch(rehearsal_ref):

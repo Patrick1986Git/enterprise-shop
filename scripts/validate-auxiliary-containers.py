@@ -141,8 +141,11 @@ def inventory(contract, root=ROOT):
     for job_name, next_job in (('build', 'docker-validation'), ('container-security', 'deploy-pages')):
         consumer = workflow.split('  ' + job_name + ':\n', 1)[1].split('\n  ' + next_job + ':', 1)[0]
         require('    needs: trivy-candidate\n' in consumer
-                and 'pattern: trivy-candidate-*' in consumer
-                and 'run: python scripts/load-trivy-candidate.py' in consumer
+                and "artifact-ids: ${{ steps.trivy-handoff.outputs.artifact-ids || 'missing' }}" in consumer
+                and 'digest-mismatch: error' in consumer
+                and 'run: python scripts/load-trivy-candidate.py --check-handoff' in consumer
+                and 'run: python scripts/load-trivy-candidate.py --producer-attempt' in consumer
+                and 'pattern: trivy-candidate-' not in consumer
                 and 'run-id:' not in consumer, 'Scanner must be verified from the same current-HEAD workflow')
     producer = workflow.split('  trivy-candidate:\n', 1)[1].split('\n  build:', 1)[0]
     require(all(command in producer for command in ('python scripts/verify-trivy-provenance.py --upstream-only',
@@ -152,7 +155,7 @@ def inventory(contract, root=ROOT):
     require('    - cron: "23 4 * * 1"' in workflow and '  pull_request:' in workflow
             and '  contents: read\n' in workflow and 'pull_request_target' not in workflow
             and '${{ secrets.' not in job and 'persist-credentials: false' in job
-            and "ref: ${{ github.event_name == 'schedule' && 'master' || github.event.pull_request.head.sha || github.ref }}" in job,
+            and 'ref: ${{ github.event.pull_request.head.sha || github.sha }}' in job,
             'Auxiliary coverage must remain weekly protected-master and read-only exact PR head')
     for command in ('python scripts/validate-auxiliary-containers.py inventory',
                     'python scripts/scan-auxiliary-containers.py',

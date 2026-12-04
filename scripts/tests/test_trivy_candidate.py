@@ -26,6 +26,94 @@ SPEC.loader.exec_module(COMPAT)
 SPEC = importlib.util.spec_from_file_location('trivy_evidence', ROOT / 'scripts/trivy_candidate_evidence.py')
 EVIDENCE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(EVIDENCE)
+SPEC = importlib.util.spec_from_file_location('trivy_loader', ROOT / 'scripts/load-trivy-candidate.py')
+LOAD = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(LOAD)
+REFERENCE_BINARY = COMPAT.REFERENCE_BINARY
+
+
+class TrivyArtifactHandoffTest(unittest.TestCase):
+    HEAD = '45715b196aaf08b4c60d1efd4044efbe5aa2b071'
+
+    def setUp(self):
+        self.env = {'GITHUB_REPOSITORY': 'Patrick1986Git/enterprise-shop', 'GITHUB_RUN_ID': '46676304096',
+                    'GITHUB_RUN_ATTEMPT': '1', 'TRIVY_COLLECTION_ID': '15503533293',
+                    'TRIVY_PAYLOAD_00': '15504877506', 'TRIVY_PAYLOAD_01': '15503213448',
+                    'TRIVY_PAYLOAD_02': '', 'TRIVY_PRODUCER_RESULT': 'success'}
+        self.handoff = LOAD.publish_handoff(2, self.env, self.HEAD)
+
+    def select(self, attempt='1', **override):
+        return LOAD.check_handoff(dict(self.env, GITHUB_RUN_ATTEMPT=attempt,
+                                       TRIVY_PRODUCER_HANDOFF=json.dumps(self.handoff)) | override, self.HEAD)
+
+    def test_exact_outputs_are_reused_by_first_and_consumer_only_attempts(self):
+        expected = ('1', ['15503533293', '15504877506', '15503213448'])
+        self.assertEqual(expected, self.select())
+        self.assertEqual(expected, self.select(attempt='5'))
+
+    def test_a_successful_producer_retry_publishes_its_new_ids_and_attempt(self):
+        self.handoff = LOAD.publish_handoff(2, dict(self.env, GITHUB_RUN_ATTEMPT='5',
+            TRIVY_COLLECTION_ID='200', TRIVY_PAYLOAD_00='201', TRIVY_PAYLOAD_01='202'), self.HEAD)
+        self.assertEqual(('5', ['200', '201', '202']), self.select(attempt='5'))
+        with self.assertRaisesRegex(ValueError, 'producer attempt'):
+            self.select(attempt='4')
+
+    def test_missing_outputs_or_failed_producer_are_rejected(self):
+        with self.assertRaisesRegex(ValueError, 'Missing Trivy producer handoff'):
+            self.select(TRIVY_PRODUCER_HANDOFF='')
+        for result in ('failure', 'cancelled', 'skipped', ''):
+            with self.subTest(result=result), self.assertRaisesRegex(ValueError, 'successful producer'):
+                self.select(TRIVY_PRODUCER_RESULT=result)
+
+    def test_missing_duplicate_unexpected_and_invalid_artifact_ids_are_rejected(self):
+        for override in ({'TRIVY_COLLECTION_ID': ''}, {'TRIVY_PAYLOAD_00': ''},
+                         {'TRIVY_PAYLOAD_01': self.env['TRIVY_PAYLOAD_00']},
+                         {'TRIVY_PAYLOAD_02': '123'}, {'TRIVY_PAYLOAD_01': '123extra'},
+                         {'TRIVY_PAYLOAD_01': '9007199254740992'}):
+            with self.subTest(override=override), self.assertRaisesRegex(ValueError, 'artifact IDs'):
+                LOAD.publish_handoff(2, self.env | override, self.HEAD)
+        for ids in ([], ['1'], ['1', '1'], ['1', ' 2'], ['1', 2], list(map(str, range(1, 15)))):
+            self.handoff['artifact_ids'] = ids
+            with self.subTest(ids=ids), self.assertRaisesRegex(ValueError, 'artifact IDs'):
+                self.select()
+
+    def test_other_repository_run_or_candidate_head_cannot_be_selected(self):
+        for field in ('repository', 'run', 'head'):
+            self.handoff = LOAD.publish_handoff(2, self.env, self.HEAD) | {field: 'wrong'}
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, 'repository, run or checkout HEAD'):
+                self.select()
+
+
+class ArchivedTrivyDatabaseTest(unittest.TestCase):
+    # CI #1354 reported this deadline and the attempt-5 check time.
+    # The update and download timestamps are synthetic and keep the age below 48 hours at that check.
+    METADATA = {'Version': 2, 'UpdatedAt': '2026-12-01T13:06:31Z', 'DownloadedAt': '2026-12-01T15:25:00Z',
+                'NextUpdate': '2026-12-02T13:06:31Z'}
+    DEADLINE = datetime.fromisoformat(METADATA['NextUpdate'])
+    RETRY_TIME = datetime.fromisoformat('2026-12-03T12:03:26+00:00')
+
+    def test_next_update_is_exclusive_even_when_database_is_under_48_hours_old(self):
+        self.assertEqual(self.METADATA, EVIDENCE.validate_database(
+            self.METADATA, now=self.DEADLINE - timedelta(microseconds=1)))
+        for now in (self.DEADLINE, self.RETRY_TIME):
+            with self.subTest(now=now), self.assertRaisesRegex(EVIDENCE.DatabaseExpired, 'NextUpdate'):
+                EVIDENCE.validate_database(self.METADATA, now=now)
+
+    def test_schema_timestamp_ordering_timezone_and_maximum_interval(self):
+        for change in ({'Version': 1}, {'UpdatedAt': 'invalid'}, {'DownloadedAt': None},
+                       {'DownloadedAt': '2026-12-01T15:25:00'}, {'UpdatedAt': '2026-12-02T00:00:00Z'},
+                       {'NextUpdate': '2026-12-01T13:07:00Z'}, {'NextUpdate': '2026-12-03T13:06:32Z'},
+                       {'DownloadedAt': '2026-12-02T13:05:00Z'}):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, 'database') as rejected:
+                EVIDENCE.validate_database(self.METADATA | change, now=datetime.fromisoformat('2026-12-01T15:28:00Z'))
+            self.assertNotIsInstance(rejected.exception, EVIDENCE.DatabaseExpired)
+
+    def test_forty_eight_hour_age_is_rejected(self):
+        limit = datetime.fromisoformat(self.METADATA['UpdatedAt']) + timedelta(hours=48)
+        maximum_interval = self.METADATA | {'NextUpdate': limit.isoformat()}
+        for now in (limit, limit + timedelta(seconds=1)):
+            with self.subTest(now=now), self.assertRaisesRegex(EVIDENCE.DatabaseExpired, '48-hour limit'):
+                EVIDENCE.validate_database(maximum_interval, now=now)
 
 
 class TrivyBuildTest(unittest.TestCase):
@@ -142,17 +230,6 @@ class TrivyBuildTest(unittest.TestCase):
     def test_empty_package_report_is_not_compatible_clean_output(self):
         with self.assertRaisesRegex(ValueError, 'package inventory'):
             COMPAT.packages({'SchemaVersion': 2, 'Trivy': {'Version': '0.75.0'}, 'Results': []})
-
-    def test_stale_or_manipulated_database_is_rejected(self):
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / 'metadata.json'
-            for value in ({'Version': 2, 'UpdatedAt': '2026-01-01T00:00:00Z', 'NextUpdate': '2026-01-02T00:00:00Z',
-                           'DownloadedAt': '2026-01-01T00:00:00Z'},
-                          {'Version': 2, 'UpdatedAt': '2099-01-01T00:00:00Z', 'NextUpdate': '2099-01-02T00:00:00Z',
-                           'DownloadedAt': '2099-01-01T00:00:00Z'}):
-                path.write_text(json.dumps(value))
-                with self.assertRaisesRegex(ValueError, 'database'):
-                    COMPAT.database(path)
 
     def test_selected_scanner_requires_independent_build_authority(self):
         contract = json.loads((ROOT / '.github/security/auxiliary-container-scope.json').read_text())
@@ -496,6 +573,11 @@ class TrivyCompatibilityStorageTest(unittest.TestCase):
         self.failure = None
         self.commands = []
         self.runs = []
+        self.head = TrivyArtifactHandoffTest.HEAD
+        self.producer_time = datetime.fromisoformat('2026-12-01T15:28:00Z')
+        self.database_metadata = ArchivedTrivyDatabaseTest.METADATA.copy()
+        clock = self.enterContext(patch.object(COMPAT.EVIDENCE, 'datetime', wraps=datetime))
+        clock.now.side_effect = lambda _: self.producer_time
         source = self.root / 'source'
         source.mkdir()
         archive = BUILD.image_archive(self.candidate, b'CA', source)[4]
@@ -503,7 +585,7 @@ class TrivyCompatibilityStorageTest(unittest.TestCase):
         (self.build / 'image.tar').write_bytes(archive)
         COMPAT.write(self.build / 'build-receipt.json', {'image_reference': 'local/candidate:fixture',
             'binary_sha256': COMPAT.sha(self.candidate), 'repeat_sha256': COMPAT.sha(self.candidate),
-            'go_version': BUILD.GO_VERSION, 'repository_head': 'fixture-head'})
+            'go_version': BUILD.GO_VERSION, 'repository_head': self.head})
         for target, replacement in ((patch.object(COMPAT.subprocess, 'run'), self.run_command),
                                     (patch.object(COMPAT.subprocess, 'check_output'), self.output),
                                     (patch.object(COMPAT, 'REFERENCE_BINARY', COMPAT.sha(self.reference)), None),
@@ -517,7 +599,7 @@ class TrivyCompatibilityStorageTest(unittest.TestCase):
 
     def output(self, command, **kwargs):
         if command[0] == 'git':
-            return 'fixture-head'
+            return self.head
         if command[1] == 'create':
             return 'fixture-container'
         return json.dumps([{'Id': self.actual_image[1], 'Os': 'linux', 'Architecture': 'amd64',
@@ -546,9 +628,7 @@ class TrivyCompatibilityStorageTest(unittest.TestCase):
                 db = mounts['/cache'] / 'db'
                 db.mkdir()
                 (db / 'trivy.db').write_bytes(b'fresh database')
-                now = COMPAT.datetime.now(COMPAT.timezone.utc)
-                COMPAT.write(db / 'metadata.json', {'Version': 2, 'UpdatedAt': now.isoformat(),
-                    'DownloadedAt': now.isoformat(), 'NextUpdate': (now + timedelta(hours=6)).isoformat()})
+                COMPAT.write(db / 'metadata.json', self.database_metadata)
             elif '--download-java-db-only' in command:
                 pass
             elif '--output' in command:
@@ -569,6 +649,117 @@ class TrivyCompatibilityStorageTest(unittest.TestCase):
             else:
                 return subprocess.CompletedProcess(command, 1)
         return subprocess.CompletedProcess(command, 0)
+
+    def archived_download(self, attempt):
+        downloads = self.root / f'downloads-{attempt}'
+        collection = downloads / f'trivy-candidate-collection-attempt-{attempt}'
+        compatibility = collection / 'trivy-compatibility'
+        collection.mkdir(parents=True)
+        result = COMPAT.collect(self.build, compatibility)
+        # The command fixture substitutes bytes for the upstream scanner. Keep the pinned
+        # reference identity in the receipt that exercises the real compatibility reader.
+        result['byte_inputs']['reference-rootfs/trivy'] = REFERENCE_BINARY
+        COMPAT.write(compatibility / 'result.json', result)
+        candidate = {'image_reference': result['candidate'], 'image_id': 'sha256:fixture',
+                     'binary_sha256': COMPAT.sha(self.candidate),
+                     'archive_sha256': COMPAT.sha((self.build / 'image.tar').read_bytes())}
+        (collection / 'container-security/auxiliary/scanner-provenance').mkdir(parents=True)
+        build = collection / 'trivy-candidate'
+        build.mkdir()
+        archive = io.BytesIO()
+        with tarfile.open(fileobj=archive, mode='w:gz') as payload:
+            for name, data in {'image.tar': (self.build / 'image.tar').read_bytes(),
+                               'trivy.repeat': self.candidate, 'govulncheck': b'analyzer fixture',
+                               'upstream.tar.gz': b'upstream fixture', 'sdk.tar.gz': b'sdk fixture'}.items():
+                member = tarfile.TarInfo(name)
+                member.size = len(data)
+                payload.addfile(member, io.BytesIO(data))
+        payload = archive.getvalue()
+        width = (len(payload) + 9) // 10
+        chunks = {}
+        for index in range(10):
+            slot = f'{index:02d}'
+            chunk = downloads / f'trivy-candidate-payload-{slot}-attempt-{attempt}' / slot
+            chunk.parent.mkdir()
+            part = payload[index * width:(index + 1) * width]
+            chunk.write_bytes(part)
+            chunks[slot] = COMPAT.sha(part)
+        COMPAT.write(build / 'transport.json', {'payload_sha256': COMPAT.sha(payload), 'chunks': chunks})
+        return downloads, collection, candidate
+
+    def replay_download(self, downloads, candidate, attempt, now, expected_chunks=10):
+        # Exercise the real transport and compatibility checks without rebuilding Go or loading Docker.
+        checkout = Path(self.enterContext(tempfile.TemporaryDirectory(dir=self.root)))
+        contract = checkout / 'candidate.json'
+        COMPAT.write(contract, candidate)
+        with (patch.object(LOAD, 'ROOT', checkout),
+              patch.object(LOAD.EVIDENCE, 'CONTRACT', contract),
+              patch.object(LOAD.EVIDENCE, 'datetime', wraps=datetime) as clock,
+              patch.object(LOAD.EVIDENCE.BUILD, 'prepare'),
+              patch.object(LOAD.EVIDENCE, 'validate_build'),
+              patch.object(LOAD.EVIDENCE, 'validate_upstream'),
+              patch.object(LOAD.EVIDENCE.BINARY, 'inspect_configuration'),
+              patch.object(LOAD.subprocess, 'run') as docker):
+            clock.now.return_value = now
+            try:
+                LOAD.load(downloads, checkout.with_name(checkout.name + '-runtime'), attempt, expected_chunks)
+            except Exception:
+                docker.assert_not_called()
+                raise
+            docker.assert_called_once()
+
+    def test_delayed_consumer_retry_rejects_coherent_archived_evidence_and_recovers_with_fresh_producer(self):
+        downloads, _, candidate = self.archived_download(1)
+        self.replay_download(downloads, candidate, 1, self.producer_time)
+        self.replay_download(downloads, candidate, 1, ArchivedTrivyDatabaseTest.DEADLINE - timedelta(seconds=1))
+        for now in (ArchivedTrivyDatabaseTest.DEADLINE, ArchivedTrivyDatabaseTest.RETRY_TIME):
+            with self.subTest(now=now), self.assertRaisesRegex(ValueError,
+                    f'Expired vulnerability database .* from producer attempt 1.*{self.head}.*'
+                    'rerun trivy-candidate with its dependents'):
+                self.replay_download(downloads, candidate, 1, now)
+        self.producer_time = ArchivedTrivyDatabaseTest.RETRY_TIME
+        self.database_metadata = {'Version': 2, 'UpdatedAt': self.producer_time.isoformat(),
+            'DownloadedAt': self.producer_time.isoformat(), 'NextUpdate': (self.producer_time + timedelta(days=1)).isoformat()}
+        fresh, _, candidate = self.archived_download(5)
+        self.replay_download(fresh, candidate, 5, self.producer_time)
+
+    def test_partial_mixed_or_unexpected_download_set_is_rejected(self):
+        downloads, _, candidate = self.archived_download(1)
+        chunk = downloads / 'trivy-candidate-payload-09-attempt-1'
+        mixed = chunk.with_name(chunk.name.replace('attempt-1', 'attempt-2'))
+        chunk.rename(mixed)
+        with self.assertRaisesRegex(ValueError, 'Trivy artifact directories'):
+            self.replay_download(downloads, candidate, 1, self.producer_time)
+        mixed.rename(chunk)
+        extra = downloads / 'trivy-candidate-payload-10-attempt-1'
+        extra.mkdir()
+        with self.assertRaisesRegex(ValueError, 'Trivy artifact directories'):
+            self.replay_download(downloads, candidate, 1, self.producer_time)
+        with self.assertRaisesRegex(ValueError, 'IDs do not match the transport manifest'):
+            self.replay_download(downloads, candidate, 1, self.producer_time, expected_chunks=11)
+
+    def test_corrupted_chunk_payload_and_incompatible_head_fail_before_loading(self):
+        downloads, collection, candidate = self.archived_download(1)
+        chunk = downloads / 'trivy-candidate-payload-00-attempt-1/00'
+        saved = chunk.read_bytes()
+        chunk.write_bytes(saved + b'changed')
+        with self.assertRaisesRegex(ValueError, 'transport chunk drift'):
+            self.replay_download(downloads, candidate, 1, self.producer_time)
+        chunk.write_bytes(saved)
+        transport = collection / 'trivy-candidate/transport.json'
+        original = COMPAT.read(transport)
+        COMPAT.write(transport, original | {'payload_sha256': 'wrong'})
+        with self.assertRaisesRegex(ValueError, 'transport payload drift'):
+            self.replay_download(downloads, candidate, 1, self.producer_time)
+        COMPAT.write(transport, original)
+        receipt = collection / 'trivy-compatibility/result.json'
+        original_receipt = COMPAT.read(receipt)
+        COMPAT.write(receipt, original_receipt | {'repository_head': 'different-head'})
+        with self.assertRaisesRegex(ValueError, 'wrong scanner command evidence'):
+            self.replay_download(downloads, candidate, 1, self.producer_time)
+        COMPAT.write(receipt, original_receipt | {'database': {'Version': 1}})
+        with self.assertRaisesRegex(ValueError, 'database metadata differs'):
+            self.replay_download(downloads, candidate, 1, ArchivedTrivyDatabaseTest.RETRY_TIME)
 
     def assert_cleaned(self, directory):
         for name in ('inputs', 'cache', 'temporary'):
