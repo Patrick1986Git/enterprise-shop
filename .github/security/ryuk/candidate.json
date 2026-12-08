@@ -33,22 +33,22 @@
     "testresources/Dockerfile": "4a5f89e506d8128cdff30836b21ff05c6124803232f5f8bb290e7349003d95d2",
     "windows/Dockerfile": "cfd3ef9d5850369f71e7808ffaa72bf2b1b28e62a37b35745aef0d0713bb652a"
   },
-  "builder": "docker.io/library/golang:1.26.11-alpine3.24@sha256:ecb67f987aa1a57794c91d19ade7ae0209f2f0f5496aaef9e6ae85ddf92d02ab",
-  "builder_image_id": "sha256:c759fe8ff9acf53c9179cb435419f2e673e121fa5432c1e945c12e509a99a5cc",
-  "go_version": "1.26.11",
+  "builder": "docker.io/library/golang:1.26.12-alpine3.25@sha256:f815394e802e54d6f26564a4294d7da9a196f00c78b7029996f146e333bf6526",
+  "builder_image_id": "sha256:e36448f76caf035eda75d9f5c00cbc9773205bf6c055c71011a6ef39d6759760",
+  "go_version": "1.26.12",
   "flags": "-mod=readonly -buildvcs=false -a -installsuffix cgo -ldflags=\"-w -s\" -trimpath",
   "cgo_enabled": "0",
   "upx": false,
-  "binary_sha256": "cfcecb2b9583fd0ee162159e0483b9af4a364266c47a9b904a7618362ba6694b",
-  "repeat_sha256": "cfcecb2b9583fd0ee162159e0483b9af4a364266c47a9b904a7618362ba6694b",
-  "image_reference": "local/enterprise-shop-ryuk:sha256-058b8dd02c61538d32db02f54d91a147b15ef58e6be8b3867376e166615e229d",
-  "image_id": "sha256:058b8dd02c61538d32db02f54d91a147b15ef58e6be8b3867376e166615e229d",
-  "archive_sha256": "41c86dd8e9cd56b4f4d0a2292360c32ec75c01ce561f207e8e01062ea08e3dd3",
-  "layer_sha256": "23e3bfdc41a97505b1832c6e164de9e68ee496c0c2ce79a402886125c3f794bc",
+  "binary_sha256": "e84e58a24db7faf63a1a091af2f3190aded5a0842283f59aadb9d7a44dc11417",
+  "repeat_sha256": "e84e58a24db7faf63a1a091af2f3190aded5a0842283f59aadb9d7a44dc11417",
+  "image_reference": "local/enterprise-shop-ryuk:sha256-15a83e05a58700970bf49209f7c43abb8fb594e0288c60bf13c032c067c32e86",
+  "image_id": "sha256:15a83e05a58700970bf49209f7c43abb8fb594e0288c60bf13c032c067c32e86",
+  "archive_sha256": "9c052d3c79005bd2af165f2403a38dc3cee7a3128279c64665496b819de92211",
+  "layer_sha256": "1025392ad01c3166fa93f15af70f47c5fc8457fa4db8bdefa7aa379214a2a9fc",
   "filesystem": {
     "bin/ryuk": {
-      "sha256": "cfcecb2b9583fd0ee162159e0483b9af4a364266c47a9b904a7618362ba6694b",
-      "size": 7639202
+      "sha256": "e84e58a24db7faf63a1a091af2f3190aded5a0842283f59aadb9d7a44dc11417",
+      "size": 7655586
     },
     "etc/ssl/certs/ca-certificates.crt": {
       "sha256": "5961c0a3c65459931c023e0075c09733f09aea4ca439cb85bc4a08bb4f3f568b",
@@ -57,7 +57,7 @@
   },
   "govulncheck_version": "v1.8.0",
   "buildinfo": {
-    "go_version": "1.26.11",
+    "go_version": "1.26.12",
     "dependencies": {
       "github.com/caarlos0/env/v11": {
         "version": "v11.3.1",
@@ -211,19 +211,19 @@
   "applicability": [],
   "govulncheck_sum": "h1:clG4qBU6zH5VKjti8n5j8BBuYzoSha392xXMkXS351U=",
   "source_packages": {
-    "count": 263,
-    "imports_sha256": "cb0818a252e9aa43d08c66d2773aae304a87f68bf44a59202b8cbd08ff58a15a"
+    "count": 264,
+    "imports_sha256": "cd86601a5d828665511033d2779c39e3297cfaf98626e7173a351fe2534c3d8d"
   },
   "selected_modules": {
     "count": 61,
     "versions_sha256": "eb6933848b670fba08098fb2025ca1e5405a45ef322cf82ab4d97896547b6238"
   },
-  "sdk_sha256": "9849f4e04ee35303714e34fbc3ac8ab44ea3e448a95aa182f91e3b9b79c710ec",
+  "sdk_sha256": "625e6b3f7170876645a980a9c5813c1bba8b3182ba2d06f002b8dcbb599b9f1f",
   "sdk_tools": {
-    "bin/go": "95499375c24b610cdc9e3684cec920174ec4c4f3f66d35b4332107f0f7d3d27d",
-    "bin/gofmt": "cae643e8d7891e50a4088102d84e157010d789b5292b89e87be488ccbcc0f2e5",
-    "pkg/tool/linux_amd64/compile": "896a17923b901c9581505c08e8ed1c5a2a6b1b519beb457ceb106f1b59373329",
-    "pkg/tool/linux_amd64/link": "f2e750ca33de93eae493abef851eec050e368c6840f18d1fb03a73b7a696e928"
+    "bin/go": "1ab3b2ed59d179838467f14adbbbb9d0a852b203653aead268356465c3d4039f",
+    "bin/gofmt": "8623d5c91696df8aa3d3ca55916ae7605e80ca41659c6d1a69aeaaabf53c8457",
+    "pkg/tool/linux_amd64/compile": "b4a8564fd701e5974dc7d9caf27f6aa2f22102c0f256c2eab7869f409983b50e",
+    "pkg/tool/linux_amd64/link": "70ef3588237a483723d7956a71cb0cb33054b85373c5717e2fd01e418194d89d"
   },
-  "tool_sha256": "f0ac87f989aff7f0b60b903a5594e2447fef867f308637d57e2fef5629f544a9"
+  "tool_sha256": "75cce741249e816630aee6cb4f701c01fd309e2829565204ed298c6d64f20e4d"
 }

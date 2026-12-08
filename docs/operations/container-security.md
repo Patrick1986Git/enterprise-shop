@@ -127,10 +127,10 @@ The authoritative [auxiliary inventory](../../.github/security/auxiliary-contain
 | --- | --- |
 | Hadolint v2.14.0 scratch | Parses candidate Dockerfiles with repository read-only access and networking disabled. No OS packages. Its static Haskell executable/dependency graph is not represented by Trivy; upstream Hadolint/Haskell advisory review remains necessary. |
 | Trivy 0.75.0 | Security authority with Docker-socket access in existing image scans and writable evidence/cache. Auxiliary scans use read-only exported archives without a socket. OS/Go-package self-scan is advisory visibility, not independent scanner integrity proof. |
-| Go 1.26.11 Alpine 3.24 | Rebuilds gosu from checksum-bound source and reviewed module locks; runs govulncheck v1.1.4 against patched source and installed binary. Analysis uses read-only inputs, per-process empty tmpfs cache, Go-service networking and no socket. OS/Go-toolchain package findings block at HIGH/CRITICAL. |
+| Go 1.26.12 Alpine 3.25 | Rebuilds gosu from checksum-bound source and reviewed module locks; runs govulncheck v1.1.4 against patched source and installed binary. Analysis uses read-only inputs, per-process empty tmpfs cache, Go-service networking and no socket. OS/Go-toolchain package findings block at HIGH/CRITICAL. |
 | Alpine 3.20 fixture | Immutable target for Trivy ignorefile/configuration regression plus release-identity probe; no analysis authority or candidate-code execution. End-of-life, with no current audit findings. It is mechanically excluded from trusted execution evidence and supplies no exception authority. Its role does not require deliberate vulnerabilities. |
-| Go 1.27.4 and Go 1.26.11 Alpine 3.24 | Build and analyze the reviewed Trivy and Ryuk candidates. Both compiler images retain full OS and Go binary evidence under HIGH/CRITICAL policy. |
-| Rebuilt Ryuk 0.14.0 candidate | Runner-local scratch reaper, exact release source plus reviewed Moby client/API migration, Go 1.26.11 and the reviewed cleanup algorithm. Content-addressed configuration, repeat executable builds, direct raw/SBOM, source/binary govulncheck, socket/execution/cleanup assertions. No CVE exceptions. |
+| Go 1.27.5 and Go 1.26.12 Alpine 3.25 | Build and analyze the reviewed Trivy and Ryuk candidates. Both compiler images retain full OS and Go binary evidence under HIGH/CRITICAL policy. |
+| Rebuilt Ryuk 0.14.0 candidate | Runner-local scratch reaper, exact release source plus reviewed Moby client/API migration, Go 1.26.12 and the reviewed cleanup algorithm. Content-addressed configuration, repeat executable builds, direct raw/SBOM, source/binary govulncheck, socket/execution/cleanup assertions. No CVE exceptions. |
 
 Ryuk's [0.14.0 release](https://github.com/testcontainers/moby-ryuk/releases/tag/0.14.0), source commit `b3726afd6cc2c36628abcc08e9cabac43f587384`, introduced UPX compression. Its exact Linux Dockerfile uses Go 1.23/Alpine 3.22, `CGO_ENABLED=0`, `go build -a -installsuffix cgo -ldflags="-w -s" -trimpath`, then `upx --best --lzma`; scratch contains only the executable and CA certificates. The 0.13.0 comparison changes Dockerfiles only and does not justify a downgrade. Recovery measures Go **1.23.12**, main module `github.com/testcontainers/moby-ryuk` at `(devel)` with no embedded VCS revision, and **19 embedded dependencies**. Their versions and h1 sums must match exact upstream go.mod/go.sum; source files corroborate binary metadata rather than replacing it.
 
@@ -152,9 +152,9 @@ Candidate validation selects upstream `Test_loadConfig` and all fourteen mocked 
 
 Upstream daemon-backed `Test_newReaper`, `TestReapContainer`, `TestReapNetwork`, `TestReapVolume` and `TestReapImage` are not ported: they require the removed legacy API, arbitrary Alpine pulls and Docker image-build/archive APIs outside Ryuk's execution contract. Abort/shutdown timing tests are outside this focused migration subset. The mocked scenarios and repository's actual PostgreSQL/Testcontainers/post-JVM cleanup checks remain complementary; complete upstream Docker-resource integration coverage is not claimed. Local preparation and validated reuse are documented in [local development](local-development.md#maven-and-testcontainers-verification).
 
-All starting Trivy advisory IDs, severities and published fixed versions are recorded in [comparison advisories](../../.github/security/ryuk/official-0.14.0-advisories.json); the separate binary govulncheck advisory inventory records module ranges. The 21 HIGH stdlib findings require at least Go 1.26.6; CRITICAL CVE-2025-68121 was already fixed on the 1.26 release line. The selected immutable `golang:1.26.11-alpine3.24` builder is governed for OS/compiler advisories. `CGO_ENABLED=0`, linux/amd64/v1, `-a -installsuffix cgo -ldflags="-w -s" -trimpath` remain; `-mod=readonly -buildvcs=false` prevents graph changes and location-dependent VCS metadata. Two builds must produce identical bytes.
+All starting Trivy advisory IDs, severities and published fixed versions are recorded in [comparison advisories](../../.github/security/ryuk/official-0.14.0-advisories.json); the separate binary govulncheck advisory inventory records module ranges. The 21 HIGH stdlib findings require at least Go 1.26.6; CRITICAL CVE-2025-68121 was already fixed on the 1.26 release line. The selected immutable `golang:1.26.12-alpine3.25` builder is governed for OS/compiler advisories. `CGO_ENABLED=0`, linux/amd64/v1, `-a -installsuffix cgo -ldflags="-w -s" -trimpath` remain; `-mod=readonly -buildvcs=false` prevents graph changes and location-dependent VCS metadata. Two builds must produce identical bytes.
 
-Protected-master verification after PR #460 encountered standard-library advisories from the Go database dated `2026-10-08T22:31:09Z`. The retained [Go 1.26.8 advisory evidence](../../.github/security/ryuk/go-1.26.8-advisories.json) records CI #1158's authenticated artifact, 13 distinct source IDs across 410 findings, and 12 binary IDs across 17,860 findings. Each affected range and CVE alias was independently checked against the official Go vulnerability records. [Go 1.26.9, released October 8, 2026](https://go.dev/doc/devel/release#go1.26.9), fixes that historical set. That upgrade changed the compiler and executable/image identities while retaining the reviewed Ryuk production source, Moby migration patch and module checksums. The patch's `go 1.26.8` directive remains the minimum source language/toolchain requirement; current compiler, analyzer and executable readback must match the reviewed 1.26.11 contract. Package-level findings still block without a reachable-symbol exception.
+Protected-master verification after PR #460 encountered standard-library advisories from the Go database dated `2026-10-08T22:31:09Z`. The retained [Go 1.26.8 advisory evidence](../../.github/security/ryuk/go-1.26.8-advisories.json) records CI #1158's authenticated artifact, 13 distinct source IDs across 410 findings, and 12 binary IDs across 17,860 findings. Each affected range and CVE alias was independently checked against the official Go vulnerability records. [Go 1.26.9, released October 8, 2026](https://go.dev/doc/devel/release#go1.26.9), fixes that historical set. That upgrade changed the compiler and executable/image identities while retaining the reviewed Ryuk production source, Moby migration patch and module checksums. The patch's `go 1.26.8` directive remains the minimum source language/toolchain requirement; current compiler, analyzer and executable readback must match the reviewed 1.26.12 contract. Package-level findings still block without a reachable-symbol exception.
 
 [GO-2026-6809 / CVE-2026-111943](https://vuln.go.dev/ID/GO-2026-6809.json)
 was published at `2026-10-21T00:27:29Z`, after the earlier successful verification.
@@ -166,10 +166,10 @@ compromised intermediate certificates. Earlier green results describe the
 database revision used then and cannot authorize this newly affected build.
 
 Gosu construction, gosu analysis and the official compressed Ryuk comparison use
-the same Go 1.26.11 image as the rebuilt Ryuk builder, from Alpine index `sha256:ecb67f987aa1a57794c91d19ade7ae0209f2f0f5496aaef9e6ae85ddf92d02ab`.
+the same Go 1.26.12 image as the rebuilt Ryuk builder, from Alpine index `sha256:f815394e802e54d6f26564a4294d7da9a196f00c78b7029996f146e333bf6526`.
 Preparation checks the loaded builder configuration and independently compares
-its go, gofmt, compile and link bytes with the official Go 1.26.11 SDK. The
-historical Docker 29 run produced four matching binaries and four zero-finding
+its go, gofmt, compile and link bytes with the official Go 1.26.12 SDK. The
+historical Go 1.26.11 Docker 29 run produced four matching binaries and four zero-finding
 advisory streams at `2026-11-24T15:56:00Z`. The Ryuk and BuildKit phases passed.
 The run failed overall on the earlier Trivy readonly lock. The retained Ryuk
 streams replay with the original acquisition receipts. Every reviewed HEAD
@@ -179,9 +179,9 @@ CodeQL and restore evidence.
 
 Current public legacy versions end at Docker 28.5.2. Reviewed Go advisories [GO-2026-5746](https://pkg.go.dev/vuln/GO-2026-5746) / CVE-2026-41567 and [GO-2026-5617](https://pkg.go.dev/vuln/GO-2026-5617) / CVE-2026-42306 have no fixed legacy module version. Their daemon functions are `Daemon.containerExtractToDir` (archive upload/host execution) and `Daemon.openContainerFS` (docker-cp bind-mount redirection). The engine module `github.com/moby/moby/v2` is fixed from `v2.0.0-beta.14`, but Ryuk requires neither that engine nor its daemon. The supported split modules `github.com/moby/moby/client v0.6.1` and `github.com/moby/moby/api v1.56.1` replace the monolithic dependency; both require Go 1.24 or newer. These are current public module releases, not a private replacement of Docker.
 
-The migration preserves session-label filter JSON, list/remove routes, container force/volume removal, image prune-child options and error handling. List response wrappers expose Items; client option types replace API option types; negotiated Ping handles API negotiation. The supported client’s minimum API is 1.40, compatible with the repository’s maintained Docker runners. The 21 embedded module versions and h1 checksums, 263 compiled packages and 61 selected dependencies are inventoried, including updated docker/go-connections, image-spec and OpenTelemetry dependencies. The source dependency graph must match every embedded dependency and must contain no legacy Docker or Moby daemon module/package. Current govulncheck v1.8.0 analyzes the exact patched production main in source mode and the resulting binary; both must have zero findings, correct Go/module identity, tool version/checksum and retained statuses. No non-applicability mechanism is installed: every HIGH/CRITICAL still blocks, and any attempt to add applicability decisions fails closed.
+The migration preserves session-label filter JSON, list/remove routes, container force/volume removal, image prune-child options and error handling. List response wrappers expose Items; client option types replace API option types; negotiated Ping handles API negotiation. The supported client’s minimum API is 1.40, compatible with the repository’s maintained Docker runners. The 21 embedded module versions and h1 checksums, 264 compiled packages and 61 selected dependencies are inventoried, including updated docker/go-connections, image-spec and OpenTelemetry dependencies. The source dependency graph must match every embedded dependency and must contain no legacy Docker or Moby daemon module/package. Current govulncheck v1.8.0 analyzes the exact patched production main in source mode and the resulting binary; both must have zero findings, correct Go/module identity, tool version/checksum and retained statuses. No non-applicability mechanism is installed: every HIGH/CRITICAL still blocks, and any attempt to add applicability decisions fails closed.
 
-The candidate omits UPX to reduce parser and evidence complexity. Its scratch layer contains only the executable and CA material copied from the immutable builder. No shell, package manager or runner proxy CA is introduced. Canonical configuration and tar headers bind all contents to a reproducible local reference: `local/enterprise-shop-ryuk:sha256-058b8dd02c61538d32db02f54d91a147b15ef58e6be8b3867376e166615e229d`. This suffix is the **image configuration** digest, not a registry manifest digest. Binary SHA-256 is `cfcecb2b9583fd0ee162159e0483b9af4a364266c47a9b904a7618362ba6694b`. No private image is published; each CI/CodeQL checkout builds and loads its own exact candidate. Missing local build or any source, dependency, executable, CA, archive/configuration drift fails. The official compressed image’s entire OCI/UPX/decompression/source/binary chain remains collected and validated under `official-ryuk-comparison`, with no execution authority.
+The candidate omits UPX to reduce parser and evidence complexity. Its scratch layer contains only the executable and CA material copied from the immutable builder. No shell, package manager or runner proxy CA is introduced. Canonical configuration and tar headers bind all contents to a reproducible local reference: `local/enterprise-shop-ryuk:sha256-15a83e05a58700970bf49209f7c43abb8fb594e0288c60bf13c032c067c32e86`. This suffix is the **image configuration** digest, not a registry manifest digest. Binary SHA-256 is `e84e58a24db7faf63a1a091af2f3190aded5a0842283f59aadb9d7a44dc11417`. No private image is published; each CI/CodeQL checkout builds and loads its own exact candidate. Missing local build or any source, dependency, executable, CA, archive/configuration drift fails. The official compressed image’s entire OCI/UPX/decompression/source/binary chain remains collected and validated under `official-ryuk-comparison`, with no execution authority.
 
 Historical Go 1.26.9 [hosted proof at 8176b025](https://github.com/Patrick1986Git/enterprise-shop/actions/runs/37881363846/artifacts/11594881209) independently matched both local executable/packaging builds and returned zero source/binary findings against the Go service revision available then. Compressed offline fixtures retain those authentic reports and their artifact/hash provenance; tests wrap authentic analyzer bytes in explicitly synthetic acquisition envelopes. They do not authorize the current compiler or runtime retrieval. Every final-head hosted workflow repeats the full build and advisory validation. Earlier Go 1.26.8 [build proof at 48e91592](https://github.com/Patrick1986Git/enterprise-shop/actions/runs/37772549705/artifacts/11548487975) likewise matched local repeat executable/configuration/archive identities and returned zero findings at that time. The compiler repair retains upstream’s original test-only testify version; every final-head build rechecks the resulting exact source receipt. Testcontainers properties select only the fully identified candidate. RyukExecutionIT proves the running local reference, expected configuration ID and writable `/var/run/docker.sock` mount; after the Maven JVM exits, cleanup verification requires removal of the observed reaper and PostgreSQL resources. The socket remains a privileged execution boundary: this remediation does not patch or attest the external Docker daemon, and arbitrary socket access would still permit host-level Docker operations.
 
@@ -211,9 +211,13 @@ No patched official stable Trivy image was available on October 10, 2026. The la
 
 The [reviewed scanner contract](../../.github/security/trivy/candidate.json) selects upstream v0.75.0 source commit `591e9799316a602e703f0b484f6c6d7b234ec8f3`, archive SHA-256 `4a5bb1c16ccc55368843eb95ee9a25519a0bfef26609a8b4295f2060af43077e`. The [dependency patch](../../.github/security/trivy/x-net.patch) selects x/net v0.62.0, the authoritative fix for GO-2026-6860 and GO-2026-6866. Its selected requirements raise x/crypto to v0.58.0, x/sys to v0.49.0, x/term to v0.47.0 and x/text to v0.43.0; x/text selects x/tools v0.51.0 and x/sync v0.24.0, and x/tools selects x/telemetry `v0.0.0-20260924152758-ed294f943157`. The full selected graph remains 992 modules. Fresh official Trivy data independently identifies HIGH CVE-2026-116587 in the existing go-jose v4.1.5, so the patch also selects the upstream fixed v4.1.6. That release caps parsed RSA moduli at 4096 bits and rejects private JWK parameters in JOSE headers; no limit override is supplied. Only `go.mod` and `go.sum` differ from the original Trivy source. Source extraction, the two changed manifests, every source byte, embedded module checksums and the complete compiled package graph are verified. `GOSUMDB=sum.golang.org`, HTTPS proxy.golang.org, `-mod=readonly` and `GOTOOLCHAIN=local` remain enabled.
 
-`build-trivy-candidate.py` uses Go 1.27.4 Alpine index `sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280`, checks its amd64 manifest and image configuration, and compares the actual go, gofmt, compile and link bytes with the independently downloaded official Go 1.27.4 SDK archive. The measured graph has 991 selected dependencies plus the root, 378 embedded dependencies, 3,148 compiled packages and 203,686 compiled functions. Two builds use separate initially empty module and compiler caches, read-only source and rootfs, nonroot UID, dropped capabilities, no socket/secrets and resource limits. Both must produce binary SHA-256 `ee0a0368335910d708ba1797871abfb858d7c30144d72f58613e4b0c5ad613d1`.
+`build-trivy-candidate.py` uses the Go 1.27.5 Alpine 3.25 index `sha256:0b07b382df676c9676f48b3a675e0bf1b7fdd9b99d359351f2358fe9244d6eeb`, checks its amd64 manifest and image configuration, and compares the actual go, gofmt, compile and link bytes with the independently downloaded official Go 1.27.5 SDK archive. The measured graph has 991 selected dependencies plus the root, 378 embedded dependencies, 3,149 compiled packages and 203,701 compiled functions. Two builds use separate initially empty module and compiler caches, read-only source and rootfs, nonroot UID, dropped capabilities, no socket/secrets and resource limits. Both must produce binary SHA-256 `75dc9ec0ff7a052017b21d71dfc1603f326dbff7d140f06230d732a16ee69680`.
 
-Canonical scratch packaging contains that binary, the builder's CA bundle, unchanged upstream report templates and an empty mode-1777 temporary directory. The selected reference is `local/enterprise-shop-trivy:sha256-3bfc5ae49d785032c0fd6f2adcbb1317b53487e13760fb029ed124f3f0ad81bb`. Its suffix is the image **configuration** digest, not a published registry manifest. The exact layer and archive hashes, configuration and filesystem census are mandatory. No private image is published.
+Canonical scratch packaging contains that binary, the builder's CA bundle, unchanged upstream report templates and an empty mode-1777 temporary directory. The selected reference is `local/enterprise-shop-trivy:sha256-cff1338ff1c06a97abe8983646af964951641e3e353104121d8f9ba9732c9c02`. Its suffix is the image **configuration** digest, not a published registry manifest. The exact layer and archive hashes, configuration and filesystem census are mandatory. No private image is published.
+
+The 8 December 2026 auxiliary builder update moved Go 1.26.12 and Go 1.27.5 to Alpine 3.25. Both pinned amd64 images contain BusyBox, busybox-binsh and ssl_client at `1.38.0-r9` and libcrypto3 and libssl3 at `3.5.10-r0`. These revisions meet Alpine 3.25 fixes for CVE-2026-140044, CVE-2026-124709 and CVE-2026-107494. [Alpine 3.25 security database](https://secdb.alpinelinux.org/v3.25/main.json)
+
+The new Trivy identities were measured in a dedicated GitHub-hosted run. The existing reviewed-contract check rejected the new executable and the job uploaded diagnostic-only evidence. The production workflow requires successful exact-HEAD collection and compatibility verification. [Hosted diagnostic run](https://github.com/Patrick1986Git/enterprise-shop/actions/runs/48147143673)
 
 The replacement integrity method is `verified-upstream-source-reproducible-build-and-independent-govulncheck`. Runner-provided gh verifies Aqua's original archive attestation, constrained to repository, v0.75.0 source ref, exact source commit, signer workflow and archive subject. The original image binary must match its published archive. The runner token authenticates the GitHub API release metadata request and is available to gh on the host. The archive download and tool containers are credential-free. The rebuilt binary gets its own qualifications through reviewed source, compiler and checksum identities, repeated actual bytes, the current-HEAD hosted build and independent analysis.
 
@@ -268,7 +272,7 @@ payload artifacts from one successful producer on the current checkout SHA into
 
 ```bash
 python scripts/load-trivy-candidate.py --producer-attempt "$producer_attempt"
-export TRIVY_IMAGE=local/enterprise-shop-trivy:sha256-3bfc5ae49d785032c0fd6f2adcbb1317b53487e13760fb029ed124f3f0ad81bb
+export TRIVY_IMAGE=local/enterprise-shop-trivy:sha256-cff1338ff1c06a97abe8983646af964951641e3e353104121d8f9ba9732c9c02
 ```
 
 An unavailable official dependency or advisory service blocks collection. Updating
@@ -468,8 +472,8 @@ Scheduled CI also regenerates Maven build-tool evidence against protected `maste
 The external container tools and scan input are immutable while retaining readable source versions:
 
 - Docker Hub, Hadolint `v2.14.0` scratch: `docker.io/hadolint/hadolint:v2.14.0@sha256:27086352fd5e1907ea2b934eb1023f217c5ae087992eb59fde121dce9c9ff21e` (`linux/amd64`; resolved child retained in auxiliary evidence)
-- Reviewed source rebuild, Trivy `0.75.0`: `local/enterprise-shop-trivy:sha256-3bfc5ae49d785032c0fd6f2adcbb1317b53487e13760fb029ed124f3f0ad81bb` (`linux/amd64`)
-- Docker Hub, Go `1.26.11-alpine3.24`: `docker.io/library/golang:1.26.11-alpine3.24@sha256:ecb67f987aa1a57794c91d19ade7ae0209f2f0f5496aaef9e6ae85ddf92d02ab` (`linux/amd64`; resolved child retained in auxiliary evidence)
+- Reviewed source rebuild, Trivy `0.75.0`: `local/enterprise-shop-trivy:sha256-cff1338ff1c06a97abe8983646af964951641e3e353104121d8f9ba9732c9c02` (`linux/amd64`)
+- Docker Hub, Go `1.26.12-alpine3.25`: `docker.io/library/golang:1.26.12-alpine3.25@sha256:f815394e802e54d6f26564a4294d7da9a196f00c78b7029996f146e333bf6526` (`linux/amd64`; resolved child retained in auxiliary evidence)
 - Docker Hub, Alpine `3.20`: `docker.io/library/alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc` (`linux/amd64`)
 
 The supplied Docker Hub references are multi-platform OCI index digests, and CI explicitly pulls and inspects their `linux/amd64` images. OCI digests are registry- and repository-scoped, so changing only the registry while reusing a digest does not produce a valid reference. Before linting or scanning, CI verifies manifest availability, the locally resolved platform, and each tool's version or release identity. For gosu source, tag `1.19` is the human-readable upstream release identity and full commit `6456aaa0f3c854d199d0f037f068eb97515b7513` (`Update to 1.19`) is the immutable security identity. CI shallow-clones the tag, verifies its peeled commit and `HEAD`, and fails before govulncheck and policy enforcement if either differs.
@@ -650,7 +654,7 @@ docker run --rm \
   -v "${PWD}/.trivyignore.yaml:/workspace/.trivyignore.yaml:ro" \
   -v "${PWD}/.tmp/container-security/trivy-cache:/root/.cache/trivy" \
   -w /workspace \
-  local/enterprise-shop-trivy:sha256-3bfc5ae49d785032c0fd6f2adcbb1317b53487e13760fb029ed124f3f0ad81bb image --scanners vuln --severity CRITICAL --exit-code 0 --format table --ignorefile .trivyignore.yaml docker.io/library/alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
+  local/enterprise-shop-trivy:sha256-cff1338ff1c06a97abe8983646af964951641e3e353104121d8f9ba9732c9c02 image --scanners vuln --severity CRITICAL --exit-code 0 --format table --ignorefile .trivyignore.yaml docker.io/library/alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
 ```
 
 ## Vulnerability scanning policy
@@ -685,13 +689,13 @@ docker run --rm \
   -v /var/run/docker.sock:/var/run/docker.sock \
   -v "${PWD}/.tmp/container-security/trivy-cache:/root/.cache/trivy" \
   -v "${PWD}/.tmp/container-security/reports:/reports" \
-  local/enterprise-shop-trivy:sha256-3bfc5ae49d785032c0fd6f2adcbb1317b53487e13760fb029ed124f3f0ad81bb image --scanners vuln --list-all-pkgs --ignorefile /dev/null --exit-code 0 --format json --output /reports/enterprise-shop-app-trivy-raw.json enterprise-shop/app:ci
+  local/enterprise-shop-trivy:sha256-cff1338ff1c06a97abe8983646af964951641e3e353104121d8f9ba9732c9c02 image --scanners vuln --list-all-pkgs --ignorefile /dev/null --exit-code 0 --format json --output /reports/enterprise-shop-app-trivy-raw.json enterprise-shop/app:ci
 
 docker run --rm \
   -v /var/run/docker.sock:/var/run/docker.sock \
   -v "${PWD}/.tmp/container-security/trivy-cache:/root/.cache/trivy" \
   -v "${PWD}/.tmp/container-security/reports:/reports" \
-  local/enterprise-shop-trivy:sha256-3bfc5ae49d785032c0fd6f2adcbb1317b53487e13760fb029ed124f3f0ad81bb image --scanners vuln --severity HIGH,CRITICAL --exit-code 0 --format json --output /reports/enterprise-shop-postgres-trivy-raw.json enterprise-shop/postgres:ci
+  local/enterprise-shop-trivy:sha256-cff1338ff1c06a97abe8983646af964951641e3e353104121d8f9ba9732c9c02 image --scanners vuln --severity HIGH,CRITICAL --exit-code 0 --format json --output /reports/enterprise-shop-postgres-trivy-raw.json enterprise-shop/postgres:ci
 ```
 
 Generate the application CycloneDX report using the [SBOM commands below](#sbom-artifacts), then validate the JSON evidence and run the final policy scans.
@@ -706,14 +710,14 @@ python scripts/validate-container-vulnerability-policy.py postgres .tmp/containe
 docker run --rm \
   -v /var/run/docker.sock:/var/run/docker.sock \
   -v "${PWD}/.tmp/container-security/trivy-cache:/root/.cache/trivy" \
-  local/enterprise-shop-trivy:sha256-3bfc5ae49d785032c0fd6f2adcbb1317b53487e13760fb029ed124f3f0ad81bb image --scanners vuln --severity HIGH,CRITICAL --exit-code 1 --format table enterprise-shop/app:ci
+  local/enterprise-shop-trivy:sha256-cff1338ff1c06a97abe8983646af964951641e3e353104121d8f9ba9732c9c02 image --scanners vuln --severity HIGH,CRITICAL --exit-code 1 --format table enterprise-shop/app:ci
 
 docker run --rm \
   -v /var/run/docker.sock:/var/run/docker.sock \
   -v "${PWD}/.tmp/container-security/trivy-cache:/root/.cache/trivy" \
   -v "${PWD}/.trivyignore.yaml:/workspace/.trivyignore.yaml:ro" \
   -w /workspace \
-  local/enterprise-shop-trivy:sha256-3bfc5ae49d785032c0fd6f2adcbb1317b53487e13760fb029ed124f3f0ad81bb image --scanners vuln --severity CRITICAL --exit-code 1 --format table --ignorefile .trivyignore.yaml --show-suppressed enterprise-shop/postgres:ci
+  local/enterprise-shop-trivy:sha256-cff1338ff1c06a97abe8983646af964951641e3e353104121d8f9ba9732c9c02 image --scanners vuln --severity CRITICAL --exit-code 1 --format table --ignorefile .trivyignore.yaml --show-suppressed enterprise-shop/postgres:ci
 ```
 
 Use `--show-suppressed` on the PostgreSQL policy scan so reviewers can see when the scoped gosu exception was applied.
@@ -784,15 +788,15 @@ does not justify suppressing the finding.
 Until a suitable official release is reviewed, the Dockerfile rebuilds the exact
 gosu 1.19 commit with only `moby/sys/user` updated to v0.4.1. The
 [receipt](../../.github/security/gosu/candidate.json) binds the source archive
-checksum, immutable governed Go 1.26.11 image, module versions/checksums, patched
+checksum, immutable governed Go 1.26.12 image, module versions/checksums, patched
 lockfiles and executable digest. Two builds use independent empty compiler caches
 and must match each other and the reviewed digest. Builds retain symbols, disable
 CGO and automatic toolchain downloads, and require linux/amd64. The executable
 honestly records an unversioned `(devel)` main module; it is a repository rebuild.
-The Go 1.26.11 transition replaces the auxiliary Go 1.26.10 image after CI
+The earlier Go 1.26.11 transition replaced the auxiliary Go 1.26.10 image after CI
 #1304 attempt 2 blocked CVE-2026-107891 in musl and musl-utils and
 CVE-2026-85091 in zlib. The reviewed Alpine 3.24.4 image contains the fixes
-in musl and musl-utils `1.2.6-r3` and zlib `1.3.2-r1`. The new executable
+in musl and musl-utils `1.2.6-r3` and zlib `1.3.2-r1`. That executable
 SHA-256 is `2ffe72a22a20f896e744d6298cf7465911f83f26e8d9b00ccd66fc45beb04f4c`.
 The previous Go 1.26.10 build had SHA-256
 `077de39980df05ec3897fbadf39a3105ddbd430e8fb714e9eb97b5bc57a8f094`.
@@ -871,7 +875,7 @@ grep -F 'const Version = "1.19"' version.go
 
 cd ../..
 cp docker/postgres/gosu/go.mod docker/postgres/gosu/go.sum .tmp/gosu-source/
-GOSU_GOVULNCHECK_IMAGE=docker.io/library/golang:1.26.11-alpine3.24@sha256:ecb67f987aa1a57794c91d19ade7ae0209f2f0f5496aaef9e6ae85ddf92d02ab bash scripts/run-gosu-govulncheck.sh
+GOSU_GOVULNCHECK_IMAGE=docker.io/library/golang:1.26.12-alpine3.25@sha256:f815394e802e54d6f26564a4294d7da9a196f00c78b7029996f146e333bf6526 bash scripts/run-gosu-govulncheck.sh
 ```
 
 ## SBOM artifacts
@@ -892,13 +896,13 @@ docker run --rm \
   -v /var/run/docker.sock:/var/run/docker.sock \
   -v "${PWD}/.tmp/container-security/trivy-cache:/root/.cache/trivy" \
   -v "${PWD}/.tmp/container-security/sbom:/sbom" \
-  local/enterprise-shop-trivy:sha256-3bfc5ae49d785032c0fd6f2adcbb1317b53487e13760fb029ed124f3f0ad81bb image --format cyclonedx --output /sbom/enterprise-shop-app.cdx.json enterprise-shop/app:ci
+  local/enterprise-shop-trivy:sha256-cff1338ff1c06a97abe8983646af964951641e3e353104121d8f9ba9732c9c02 image --format cyclonedx --output /sbom/enterprise-shop-app.cdx.json enterprise-shop/app:ci
 
 docker run --rm \
   -v /var/run/docker.sock:/var/run/docker.sock \
   -v "${PWD}/.tmp/container-security/trivy-cache:/root/.cache/trivy" \
   -v "${PWD}/.tmp/container-security/sbom:/sbom" \
-  local/enterprise-shop-trivy:sha256-3bfc5ae49d785032c0fd6f2adcbb1317b53487e13760fb029ed124f3f0ad81bb image --format cyclonedx --output /sbom/enterprise-shop-postgres.cdx.json enterprise-shop/postgres:ci
+  local/enterprise-shop-trivy:sha256-cff1338ff1c06a97abe8983646af964951641e3e353104121d8f9ba9732c9c02 image --format cyclonedx --output /sbom/enterprise-shop-postgres.cdx.json enterprise-shop/postgres:ci
 
 python -m json.tool .tmp/container-security/sbom/enterprise-shop-app.cdx.json >/dev/null
 python -m json.tool .tmp/container-security/sbom/enterprise-shop-postgres.cdx.json >/dev/null

@@ -22,22 +22,22 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = '591e9799316a602e703f0b484f6c6d7b234ec8f3'
 ARCHIVE_SHA = '4a5bb1c16ccc55368843eb95ee9a25519a0bfef26609a8b4295f2060af43077e'
-GO_VERSION = '1.27.4'
-BUILDER = 'docker.io/library/golang:1.27.4-alpine3.24@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280'
-BUILDER_ID = 'sha256:3f9f7b68d2300deb4acba48650f28dec9098ead84cd167a56c0e2bf361f24592'
-BUILDER_MANIFEST = 'sha256:ea30e25680a5470bac02b08bb0e0a735fb75bd0ab7d431b9b95ee0abef362586'
-BUILDER_BINARY = 'de0ae3e082ce7599eae4fb69fa2ef1e43b8f31ffd3fce62cdf81930aa9005050'
+GO_VERSION = '1.27.5'
+BUILDER = 'docker.io/library/golang:1.27.5-alpine3.25@sha256:0b07b382df676c9676f48b3a675e0bf1b7fdd9b99d359351f2358fe9244d6eeb'
+BUILDER_ID = 'sha256:6285793fca595f10821ba3ecc057f1dd3c15f9cd1fc57e751018fa18c11a86df'
+BUILDER_MANIFEST = 'sha256:8880bf9b77fb0f31eaf36b526f5a11eeaa808318e3d54468af6ec8771f2229fb'
+BUILDER_BINARY = '309fc42328fbde1e2e57f9f464c0114f7c2a87cd9096c054ea7fb258894168c9'
 PATCH_SHA = '234a3d8328faa736ecdba89edbbc43f5c4d2c618e0bd232d6d3573779d792b79'
 GO_MOD_SHA = 'e3b2c287be402416c0ec42d188b90b7f076e724422c25cdf6d573163d08e60be'
 GO_SUM_SHA = 'bf7aff8a0b6c8f0154d0d74a0d0508747714318ae782329303a48af556d476e6'
 TOOL = 'v1.8.0'
 TOOL_SUM = 'h1:clG4qBU6zH5VKjti8n5j8BBuYzoSha392xXMkXS351U='
-SDK_SHA = '7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840'
+SDK_SHA = '174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91'
 SDK_TOOLS = {
     'bin/go': BUILDER_BINARY,
-    'bin/gofmt': '96d48ae3c8754e4a10e8f5ec2472d1344767d276e0ba6e94948c00cf8558e378',
-    'pkg/tool/linux_amd64/compile': '40307e5f5c65a4b4220bbf35dbe014348780589ea2964003f0bf318fa14640e1',
-    'pkg/tool/linux_amd64/link': 'e2248a29fbbf15dac1fe72c9d646776dbcd38c9813b78182fe01a4a47f3299c3'}
+    'bin/gofmt': 'f7aa8d469e56387fe3d19ade36082525ddef397d8063da6fd6c4fd97e86728e1',
+    'pkg/tool/linux_amd64/compile': '328e7d5a1f90e7d90b553255c1e45ba4196254b2b5fccab2f07bfb5f981faf1f',
+    'pkg/tool/linux_amd64/link': 'b35d073f663d2f22df27e689cebffde722b8df191865efd4e5df0afa3ac9ed6d'}
 FLAGS = '-p=2 -mod=readonly -buildvcs=false -trimpath -ldflags="-s -w -X github.com/aquasecurity/trivy/pkg/version/app.ver=0.75.0"'
 READONLY_PACKAGES = 'go list -mod=readonly -buildvcs=false -deps -json ./cmd/trivy'
 SOURCE_GOMEMLIMIT = '7GiB'

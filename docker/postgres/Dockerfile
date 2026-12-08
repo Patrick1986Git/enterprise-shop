@@ -1,4 +1,4 @@
-FROM docker.io/library/golang:1.26.11-alpine3.24@sha256:ecb67f987aa1a57794c91d19ade7ae0209f2f0f5496aaef9e6ae85ddf92d02ab AS gosu-builder
+FROM docker.io/library/golang:1.26.12-alpine3.25@sha256:f815394e802e54d6f26564a4294d7da9a196f00c78b7029996f146e333bf6526 AS gosu-builder
 
 ENV CGO_ENABLED=0 \
     GOOS=linux \
@@ -23,14 +23,14 @@ COPY gosu/go.mod gosu/go.sum ./
 RUN --mount=type=secret,id=proxy_ca \
     set -eu; \
     if [ -f /run/secrets/proxy_ca ]; then export SSL_CERT_FILE=/run/secrets/proxy_ca; fi; \
-    test "$(go env GOVERSION)" = go1.26.11; \
+    test "$(go env GOVERSION)" = go1.26.12; \
     go mod download; \
     go mod verify; \
     mkdir /out; \
     GOCACHE=/tmp/gosu-cache-first go build -mod=readonly -trimpath -buildvcs=false -ldflags='-d -w' -o /out/gosu .; \
     GOCACHE=/tmp/gosu-cache-repeat go build -mod=readonly -trimpath -buildvcs=false -ldflags='-d -w' -o /out/gosu.repeat .; \
     cmp /out/gosu /out/gosu.repeat; \
-    printf '%s\n' '2ffe72a22a20f896e744d6298cf7465911f83f26e8d9b00ccd66fc45beb04f4c  /out/gosu' > /out/gosu.sha256; \
+    printf '%s\n' 'fd4dd1fea43edb322bc820daebfdb8c1b856b4976c89d483fa5faf7d663d884c  /out/gosu' > /out/gosu.sha256; \
     sha256sum -c /out/gosu.sha256; \
     go version -m /out/gosu
 

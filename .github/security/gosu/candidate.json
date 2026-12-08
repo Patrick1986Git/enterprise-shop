@@ -8,15 +8,15 @@
     "archive_sha256": "33d7537d588ea49458b9509bcf4554bdf5ceacc66da71e5caa1058ea3b689c3b"
   },
   "builder": {
-    "image": "docker.io/library/golang:1.26.11-alpine3.24@sha256:ecb67f987aa1a57794c91d19ade7ae0209f2f0f5496aaef9e6ae85ddf92d02ab",
-    "go_version": "go1.26.11"
+    "image": "docker.io/library/golang:1.26.12-alpine3.25@sha256:f815394e802e54d6f26564a4294d7da9a196f00c78b7029996f146e333bf6526",
+    "go_version": "go1.26.12"
   },
   "lockfiles": {
     "go.mod": "216dbdc31af7371e368b90a85837c6dcf8aa7139cb449ecceaa0526d91900c3a",
     "go.sum": "3f4d244f09dc5009ad68d99b2d99815f48fddf693fad8e734bbe820b315f43e7"
   },
   "binary": {
-    "sha256": "2ffe72a22a20f896e744d6298cf7465911f83f26e8d9b00ccd66fc45beb04f4c",
+    "sha256": "fd4dd1fea43edb322bc820daebfdb8c1b856b4976c89d483fa5faf7d663d884c",
     "platform": "linux/amd64",
     "path": "github.com/tianon/gosu",
     "main_module": "github.com/tianon/gosu",

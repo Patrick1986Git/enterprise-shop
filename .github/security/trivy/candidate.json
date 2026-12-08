@@ -4,33 +4,33 @@
   "patch_sha256": "234a3d8328faa736ecdba89edbbc43f5c4d2c618e0bd232d6d3573779d792b79",
   "go_mod_sha256": "e3b2c287be402416c0ec42d188b90b7f076e724422c25cdf6d573163d08e60be",
   "go_sum_sha256": "bf7aff8a0b6c8f0154d0d74a0d0508747714318ae782329303a48af556d476e6",
-  "builder": "docker.io/library/golang:1.27.4-alpine3.24@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280",
-  "builder_image_id": "sha256:3f9f7b68d2300deb4acba48650f28dec9098ead84cd167a56c0e2bf361f24592",
-  "builder_manifest": "sha256:ea30e25680a5470bac02b08bb0e0a735fb75bd0ab7d431b9b95ee0abef362586",
-  "builder_binary_sha256": "de0ae3e082ce7599eae4fb69fa2ef1e43b8f31ffd3fce62cdf81930aa9005050",
-  "go_version": "1.27.4",
+  "builder": "docker.io/library/golang:1.27.5-alpine3.25@sha256:0b07b382df676c9676f48b3a675e0bf1b7fdd9b99d359351f2358fe9244d6eeb",
+  "builder_image_id": "sha256:6285793fca595f10821ba3ecc057f1dd3c15f9cd1fc57e751018fa18c11a86df",
+  "builder_manifest": "sha256:8880bf9b77fb0f31eaf36b526f5a11eeaa808318e3d54468af6ec8771f2229fb",
+  "builder_binary_sha256": "309fc42328fbde1e2e57f9f464c0114f7c2a87cd9096c054ea7fb258894168c9",
+  "go_version": "1.27.5",
   "flags": "-p=2 -mod=readonly -buildvcs=false -trimpath -ldflags=\"-s -w -X github.com/aquasecurity/trivy/pkg/version/app.ver=0.75.0\"",
-  "sdk_sha256": "7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840",
+  "sdk_sha256": "174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91",
   "sdk_tools": {
-    "bin/go": "de0ae3e082ce7599eae4fb69fa2ef1e43b8f31ffd3fce62cdf81930aa9005050",
-    "bin/gofmt": "96d48ae3c8754e4a10e8f5ec2472d1344767d276e0ba6e94948c00cf8558e378",
-    "pkg/tool/linux_amd64/compile": "40307e5f5c65a4b4220bbf35dbe014348780589ea2964003f0bf318fa14640e1",
-    "pkg/tool/linux_amd64/link": "e2248a29fbbf15dac1fe72c9d646776dbcd38c9813b78182fe01a4a47f3299c3"
+    "bin/go": "309fc42328fbde1e2e57f9f464c0114f7c2a87cd9096c054ea7fb258894168c9",
+    "bin/gofmt": "f7aa8d469e56387fe3d19ade36082525ddef397d8063da6fd6c4fd97e86728e1",
+    "pkg/tool/linux_amd64/compile": "328e7d5a1f90e7d90b553255c1e45ba4196254b2b5fccab2f07bfb5f981faf1f",
+    "pkg/tool/linux_amd64/link": "b35d073f663d2f22df27e689cebffde722b8df191865efd4e5df0afa3ac9ed6d"
   },
   "symbol_reader_sha256": "112c7abf3e6c02a9cede9fb753d315eedb30507bedfff94bcd9ee684d433596b",
   "cgo_enabled": "0",
   "upx": false,
   "independent_cold_caches": true,
-  "binary_sha256": "ee0a0368335910d708ba1797871abfb858d7c30144d72f58613e4b0c5ad613d1",
-  "repeat_sha256": "ee0a0368335910d708ba1797871abfb858d7c30144d72f58613e4b0c5ad613d1",
-  "image_reference": "local/enterprise-shop-trivy:sha256-3bfc5ae49d785032c0fd6f2adcbb1317b53487e13760fb029ed124f3f0ad81bb",
-  "image_id": "sha256:3bfc5ae49d785032c0fd6f2adcbb1317b53487e13760fb029ed124f3f0ad81bb",
-  "archive_sha256": "b7cbed6d379b3854714e24ed17411ec04304cb4a6b78ae5aa18ec3a0ef2d647d",
-  "layer_sha256": "52d87d7cfc237a9e15e25dca7c3f93869c16e3bdf2625c790d24c6493d07f55f",
+  "binary_sha256": "75dc9ec0ff7a052017b21d71dfc1603f326dbff7d140f06230d732a16ee69680",
+  "repeat_sha256": "75dc9ec0ff7a052017b21d71dfc1603f326dbff7d140f06230d732a16ee69680",
+  "image_reference": "local/enterprise-shop-trivy:sha256-cff1338ff1c06a97abe8983646af964951641e3e353104121d8f9ba9732c9c02",
+  "image_id": "sha256:cff1338ff1c06a97abe8983646af964951641e3e353104121d8f9ba9732c9c02",
+  "archive_sha256": "9271efb01842febb9d9b069116c51d3eda9a5546dba7a2ceba130cc818b2a289",
+  "layer_sha256": "977ca47ff33fe5bf398beb7ff52621618b690ce3bde2f92d1f0d438ecd4acd65",
   "filesystem": {
     "usr/local/bin/trivy": {
-      "sha256": "ee0a0368335910d708ba1797871abfb858d7c30144d72f58613e4b0c5ad613d1",
-      "size": 172699808,
+      "sha256": "75dc9ec0ff7a052017b21d71dfc1603f326dbff7d140f06230d732a16ee69680",
+      "size": 172720288,
       "mode": 493
     },
     "etc/ssl/certs/ca-certificates.crt": {
@@ -70,10 +70,10 @@
   },
   "govulncheck_version": "v1.8.0",
   "govulncheck_sum": "h1:clG4qBU6zH5VKjti8n5j8BBuYzoSha392xXMkXS351U=",
-  "tool_sha256": "b61b0c4da18db7b3a3be298736cec60d005623251915addc89a36398ecf6c154",
+  "tool_sha256": "4255abe7bfc70a78b778043ceed68bdd8ef253063766630b10e2297e53cd073e",
   "schema_version": 1,
   "buildinfo": {
-    "go_version": "1.27.4",
+    "go_version": "1.27.5",
     "dependencies": {
       "cel.dev/expr": {
         "version": "v0.25.2",
@@ -1605,12 +1605,12 @@
   "applicability": [],
   "trust_method": "verified-upstream-source-reproducible-build-and-independent-govulncheck",
   "source_packages": {
-    "count": 3148,
-    "imports_sha256": "b8517eb105d73a4b8d991bcd83301441b924aa121766c4fa29c84af67a142cca"
+    "count": 3149,
+    "imports_sha256": "fadf0b31bd3023c5ba2b7f97e345a5effa9bdf9050eb85585b6b1a988e1335d6"
   },
   "binary_functions": {
-    "count": 203686,
-    "names_sha256": "a5285322ab361d677ba5d0fba6058e0760a83d42c1bd38e651adbcdf6c0f3860"
+    "count": 203701,
+    "names_sha256": "12125f7427e075a6ba819832a13b5e5b7e15c4aec0309446ff0a971162e19cff"
   },
   "observed_module_notices": [
     "GO-2026-5932"
