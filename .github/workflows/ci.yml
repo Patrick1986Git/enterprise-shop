@@ -1,81 +1,36 @@
-name: CI
+name: Trivy qualification evidence (diagnostic only)
 
 on:
-  pull_request:
-  push:
-    branches:
-      - master
-  schedule:
-    - cron: "23 4 * * 1"
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  dependency-review:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-
-    steps:
-      - name: Checkout candidate source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          persist-credentials: false
-
-      - name: Checkout exact protected-base source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: ${{ github.event.pull_request.base.repo.full_name }}
-          ref: ${{ github.event.pull_request.base.sha }}
-          path: target/dependency-review-base
-          persist-credentials: false
-
-      - name: Validate dependency-review provenance
-        env:
-          BASE_REPOSITORY: ${{ github.event.pull_request.base.repo.full_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set -euo pipefail
-          test "$BASE_REPOSITORY" = "${{ github.repository }}"
-          test "$(git -C target/dependency-review-base rev-parse HEAD)" = "$BASE_SHA"
-          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
-
-      - name: Review dependency changes
-        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
-        with:
-          fail-on-severity: high
-          fail-on-scopes: runtime, development, unknown
-          license-check: false
-          show-openssf-scorecard: false
-
   trivy-candidate:
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    outputs:
-      handoff: ${{ steps.trivy-handoff.outputs.handoff }}
     env:
       DOCKER_HOST: unix:///var/run/docker.sock
     steps:
-      - name: Checkout
+      - name: Checkout the dispatched revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.sha }}
+
+      - name: Verify the exact diagnostic checkout
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$GITHUB_REF" = refs/heads/qualification/aux-go-trivy-20261208
+          git show -s --format=%H
 
       - name: Verify original upstream Trivy executable provenance
         env:
           GH_TOKEN: ${{ github.token }}
         run: python scripts/verify-trivy-provenance.py --upstream-only
 
-      - name: Collect independent Trivy candidate build evidence
+      - name: Collect new measurements under the production trust checks
         run: python scripts/build-trivy-candidate.py --directory .tmp/trivy-candidate
 
       - name: Verify or recover Trivy host swap cleanup
@@ -83,1119 +38,198 @@ jobs:
         timeout-minutes: 2
         run: python scripts/trivy_source_resources.py .tmp/trivy-candidate
 
-      - name: Collect isolated Trivy candidate functional compatibility
-        run: python scripts/verify-trivy-candidate-compatibility.py --build .tmp/trivy-candidate
-
-      - name: Verify complete rebuilt Trivy trust contract
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python scripts/verify-trivy-provenance.py --build .tmp/trivy-candidate
-
-      - name: Upload Trivy candidate collection evidence
-        id: collection
-        if: >-
-          always() && (success() || hashFiles(
-            '.tmp/trivy-candidate/**',
-            '!.tmp/trivy-candidate/cache-*/**',
-            '!.tmp/trivy-candidate/independent-source/cache-*/**',
-            '!.tmp/trivy-candidate/independent-source/govulncheck',
-            '!.tmp/trivy-candidate/source/**',
-            '!.tmp/trivy-candidate/trivy.*',
-            '!.tmp/trivy-candidate/govulncheck',
-            '!.tmp/trivy-candidate/image.tar',
-            '!.tmp/trivy-candidate/layer.tar',
-            '!.tmp/trivy-candidate/upstream.tar.gz',
-            '!.tmp/trivy-candidate/sdk.tar.gz',
-            '!.tmp/trivy-candidate/transport/**',
-            '.tmp/container-security/auxiliary/scanner-provenance/**',
-            '.tmp/trivy-compatibility/**',
-            '!.tmp/trivy-compatibility/inputs/**',
-            '!.tmp/trivy-compatibility/cache/**',
-            '!.tmp/trivy-compatibility/temporary/**'
-          ) != '')
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: trivy-candidate-collection-attempt-${{ github.run_attempt }}
-          path: |
-            .tmp/trivy-candidate/**
-            !.tmp/trivy-candidate/cache-*/**
-            !.tmp/trivy-candidate/independent-source/cache-*/**
-            !.tmp/trivy-candidate/independent-source/govulncheck
-            !.tmp/trivy-candidate/source/**
-            !.tmp/trivy-candidate/trivy.*
-            !.tmp/trivy-candidate/govulncheck
-            !.tmp/trivy-candidate/image.tar
-            !.tmp/trivy-candidate/layer.tar
-            !.tmp/trivy-candidate/upstream.tar.gz
-            !.tmp/trivy-candidate/sdk.tar.gz
-            !.tmp/trivy-candidate/transport/**
-            .tmp/container-security/auxiliary/scanner-provenance/**
-            .tmp/trivy-compatibility/**
-            !.tmp/trivy-compatibility/inputs/**
-            !.tmp/trivy-compatibility/cache/**
-            !.tmp/trivy-compatibility/temporary/**
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload candidate payload 00
-        id: payload-00
-        if: always() && hashFiles('.tmp/trivy-candidate/transport/00') != ''
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: trivy-candidate-payload-00-attempt-${{ github.run_attempt }}
-          path: .tmp/trivy-candidate/transport/00
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload candidate payload 01
-        id: payload-01
-        if: always() && hashFiles('.tmp/trivy-candidate/transport/01') != ''
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: trivy-candidate-payload-01-attempt-${{ github.run_attempt }}
-          path: .tmp/trivy-candidate/transport/01
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload candidate payload 02
-        id: payload-02
-        if: always() && hashFiles('.tmp/trivy-candidate/transport/02') != ''
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: trivy-candidate-payload-02-attempt-${{ github.run_attempt }}
-          path: .tmp/trivy-candidate/transport/02
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload candidate payload 03
-        id: payload-03
-        if: always() && hashFiles('.tmp/trivy-candidate/transport/03') != ''
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: trivy-candidate-payload-03-attempt-${{ github.run_attempt }}
-          path: .tmp/trivy-candidate/transport/03
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload candidate payload 04
-        id: payload-04
-        if: always() && hashFiles('.tmp/trivy-candidate/transport/04') != ''
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: trivy-candidate-payload-04-attempt-${{ github.run_attempt }}
-          path: .tmp/trivy-candidate/transport/04
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload candidate payload 05
-        id: payload-05
-        if: always() && hashFiles('.tmp/trivy-candidate/transport/05') != ''
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: trivy-candidate-payload-05-attempt-${{ github.run_attempt }}
-          path: .tmp/trivy-candidate/transport/05
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload candidate payload 06
-        id: payload-06
-        if: always() && hashFiles('.tmp/trivy-candidate/transport/06') != ''
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: trivy-candidate-payload-06-attempt-${{ github.run_attempt }}
-          path: .tmp/trivy-candidate/transport/06
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload candidate payload 07
-        id: payload-07
-        if: always() && hashFiles('.tmp/trivy-candidate/transport/07') != ''
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: trivy-candidate-payload-07-attempt-${{ github.run_attempt }}
-          path: .tmp/trivy-candidate/transport/07
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload candidate payload 08
-        id: payload-08
-        if: always() && hashFiles('.tmp/trivy-candidate/transport/08') != ''
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: trivy-candidate-payload-08-attempt-${{ github.run_attempt }}
-          path: .tmp/trivy-candidate/transport/08
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload candidate payload 09
-        id: payload-09
-        if: always() && hashFiles('.tmp/trivy-candidate/transport/09') != ''
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: trivy-candidate-payload-09-attempt-${{ github.run_attempt }}
-          path: .tmp/trivy-candidate/transport/09
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload candidate payload 10
-        id: payload-10
-        if: always() && hashFiles('.tmp/trivy-candidate/transport/10') != ''
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: trivy-candidate-payload-10-attempt-${{ github.run_attempt }}
-          path: .tmp/trivy-candidate/transport/10
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload candidate payload 11
-        id: payload-11
-        if: always() && hashFiles('.tmp/trivy-candidate/transport/11') != ''
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: trivy-candidate-payload-11-attempt-${{ github.run_attempt }}
-          path: .tmp/trivy-candidate/transport/11
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Publish successful Trivy producer handoff
-        id: trivy-handoff
-        env:
-          TRIVY_COLLECTION_ID: ${{ steps.collection.outputs.artifact-id }}
-          TRIVY_PAYLOAD_00: ${{ steps.payload-00.outputs.artifact-id }}
-          TRIVY_PAYLOAD_01: ${{ steps.payload-01.outputs.artifact-id }}
-          TRIVY_PAYLOAD_02: ${{ steps.payload-02.outputs.artifact-id }}
-          TRIVY_PAYLOAD_03: ${{ steps.payload-03.outputs.artifact-id }}
-          TRIVY_PAYLOAD_04: ${{ steps.payload-04.outputs.artifact-id }}
-          TRIVY_PAYLOAD_05: ${{ steps.payload-05.outputs.artifact-id }}
-          TRIVY_PAYLOAD_06: ${{ steps.payload-06.outputs.artifact-id }}
-          TRIVY_PAYLOAD_07: ${{ steps.payload-07.outputs.artifact-id }}
-          TRIVY_PAYLOAD_08: ${{ steps.payload-08.outputs.artifact-id }}
-          TRIVY_PAYLOAD_09: ${{ steps.payload-09.outputs.artifact-id }}
-          TRIVY_PAYLOAD_10: ${{ steps.payload-10.outputs.artifact-id }}
-          TRIVY_PAYLOAD_11: ${{ steps.payload-11.outputs.artifact-id }}
-        run: python scripts/load-trivy-candidate.py --publish-handoff .tmp/trivy-candidate/transport.json
-
-  build:
-    needs: trivy-candidate
-    if: github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    outputs:
-      api-docs-site-id: ${{ steps.api-docs-site.outputs.artifact-id }}
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-
-      - name: Check Trivy producer handoff
-        id: trivy-handoff
-        env:
-          TRIVY_PRODUCER_RESULT: ${{ needs.trivy-candidate.result }}
-          TRIVY_PRODUCER_HANDOFF: ${{ needs.trivy-candidate.outputs.handoff }}
-        run: python scripts/load-trivy-candidate.py --check-handoff
-
-      - name: Download exact Trivy producer artifacts
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          artifact-ids: ${{ steps.trivy-handoff.outputs.artifact-ids || 'missing' }}
-          digest-mismatch: error
-          path: .tmp/trivy-downloads
-
-      - name: Verify and load current-HEAD Trivy executable
-        env:
-          TRIVY_PRODUCER_ATTEMPT: ${{ steps.trivy-handoff.outputs.attempt }}
-          TRIVY_EXPECTED_CHUNKS: ${{ steps.trivy-handoff.outputs.chunks }}
-        run: python scripts/load-trivy-candidate.py --producer-attempt "$TRIVY_PRODUCER_ATTEMPT" --expected-chunks "$TRIVY_EXPECTED_CHUNKS"
-
-      - name: Validate live protected-master policy
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python scripts/validate-master-protection.py --repository "${{ github.repository }}"
-
-      - name: Set up Java 21
-        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
-        with:
-          distribution: temurin
-          java-version: '21'
-          cache: maven
-
-      - name: Test CI policy tooling
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(command -v java)" -ef "$JAVA_HOME/bin/java"
-          test "$(command -v javac)" -ef "$JAVA_HOME/bin/javac"
-          runtime=$(java -version 2>&1)
-          compiler=$(javac -version 2>&1)
-          printf '%s\n' "$runtime" "$compiler"
-          [[ "$runtime" == 'openjdk version "21.'* && "$compiler" == 'javac 21.'* ]]
-          python -m unittest discover -s scripts/tests -p 'test_*.py'
-
-      - name: Validate GitHub Actions policy
-        run: python scripts/validate-github-actions-policy.py
-
-      - name: Validate Maven Wrapper integrity policy
-        run: python scripts/validate-maven-wrapper.py
-
-      - name: Build reviewed unpublished Ryuk candidate
-        run: python scripts/build-ryuk-candidate.py
-
-      - name: Run Maven verify
-        env:
-          DOCKER_HOST: unix:///var/run/docker.sock
-          SPRING_PROFILES_ACTIVE: test
-        run: |
-          set -euo pipefail
-          evidence="${PWD}/.tmp/build-tool-security"
-          mkdir -p "${evidence}"
-          ./mvnw -v > "${evidence}/maven-version.txt"
-          python scripts/build-tool-inventory.py prepare
-          ./mvnw -B -X \
-            -Dmaven.ext.class.path="${evidence}/collector.jar" \
-            -Dbuildtools.evidence="${evidence}/verify.tsv" -Dbuildtools.mode=verify \
-            clean verify > "${evidence}/verify.log" 2>&1 || {
-              tail -n 80 "${evidence}/verify.log"
-              exit 1
-            }
-          tail -n 12 "${evidence}/verify.log"
-          python scripts/check-ryuk-cleanup.py
-          # Observe Docker's dependency:go-offline and any newly required Maven goal.
-          python scripts/build-tool-inventory.py observe-commands || {
-              tail -n 80 "${evidence}/docker.log"
-              exit 1
-            }
-
-      - name: Upload Ryuk compatibility evidence
-        if: >-
-          always() && (success() || hashFiles(
-            'target/ryuk-compatibility/**',
-            '.tmp/ryuk-compatibility/**',
-            '.tmp/ryuk-candidate/build-receipt.json',
-            'target/failsafe-reports/TEST-*RyukExecutionIT.xml'
-          ) != '')
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ryuk-compatibility-evidence
-          path: |
-            target/ryuk-compatibility/**
-            .tmp/ryuk-compatibility/**
-            .tmp/ryuk-candidate/build-receipt.json
-            target/failsafe-reports/TEST-*RyukExecutionIT.xml
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Checkout protected-master OpenAPI baseline source
-        if: github.event_name == 'pull_request'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: ${{ github.event.pull_request.base.repo.full_name }}
-          ref: ${{ github.event.pull_request.base.sha }}
-          path: target/openapi-baseline-source
-          persist-credentials: false
-
-      - name: Generate protected-master OpenAPI baseline
-        if: github.event_name == 'pull_request'
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          SPRING_PROFILES_ACTIVE: test
-        run: |
-          set -euo pipefail
-          test "${{ github.event.pull_request.base.repo.full_name }}" = "${{ github.repository }}"
-          test "$(git -C target/openapi-baseline-source rev-parse HEAD)" = "$BASE_SHA"
-          ./target/openapi-baseline-source/mvnw -B -f target/openapi-baseline-source/pom.xml \
-            -Dtest=OpenApiDocsSmokeTest test
-          printf '{"repository":"%s","sha":"%s"}\n' "${{ github.repository }}" "$BASE_SHA" \
-            > target/openapi-baseline-source/target/generated-docs/openapi/baseline-provenance.json
-
-      - name: Enforce Flyway rolling-compatibility decision boundary
-        if: github.event_name == 'pull_request'
-        env:
-          BASE_REPOSITORY: ${{ github.event.pull_request.base.repo.full_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          set -euo pipefail
-          test "$BASE_REPOSITORY" = "${{ github.repository }}"
-          test "$(git -C target/openapi-baseline-source rev-parse HEAD)" = "$BASE_SHA"
-          python scripts/validate_migration_compatibility.py \
-            --base target/openapi-baseline-source \
-            --candidate .
-
-      - name: Enforce OpenAPI backward compatibility
-        if: github.event_name == 'pull_request'
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          python scripts/openapi_compatibility.py \
-            --baseline target/openapi-baseline-source/target/generated-docs/openapi \
-            --candidate target/generated-docs/openapi \
-            --baseline-sha "$BASE_SHA"
-
-      - name: Validate JaCoCo report and summarize baseline
-        run: python scripts/validate-jacoco-report.py --github-summary "$GITHUB_STEP_SUMMARY"
-
-      - name: Upload JaCoCo coverage report
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: jacoco-coverage-report
-          path: |
-            target/site/jacoco/index.html
-            target/site/jacoco/jacoco.xml
-            target/site/jacoco/jacoco.csv
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Enforce JaCoCo coverage non-regression policy
-        run: python scripts/validate-jacoco-report.py --policy .github/coverage/jacoco-baseline.json
-
-      - name: Upload OpenAPI docs
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: openapi-docs
-          path: target/generated-docs/openapi/**
-          if-no-files-found: error
-
-      - name: Upload static API docs site
-        id: api-docs-site
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: api-docs-site-${{ github.run_attempt }}
-          path: target/generated-docs/site/**
-          if-no-files-found: error
-
-      - name: Upload test reports
+      - name: Package measurements as diagnostic-only evidence
         if: always()
+        run: python scripts/package-trivy-diagnostic.py
+
+      - name: Upload the diagnostic-only evidence index
+        if: always() && hashFiles('.tmp/trivy-diagnostic/index.json') != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: test-reports
-          path: |
-            target/surefire-reports/**
-            target/failsafe-reports/**
-          if-no-files-found: ignore
-
-      - name: Generate and validate reviewed build-tool CycloneDX
-        run: |
-          set -euo pipefail
-          python scripts/build-tool-inventory.py collect
-          python scripts/build-tool-inventory.py validate-bom
-
-      - name: Cache existing Trivy database for build-tool scanning
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .tmp/container-security/trivy-cache
-          key: trivy-db-${{ runner.os }}-${{ github.run_id }}-build-tools
-          restore-keys: |
-            trivy-db-${{ runner.os }}-
-
-      - name: Enforce build-tool HIGH and CRITICAL advisory policy
-        run: python scripts/scan-build-tools.py
-
-      - name: Upload build-tool security evidence
-        if: always() && (success() || hashFiles('.tmp/build-tool-security/**') != '')
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: build-tool-security-evidence
-          path: .tmp/build-tool-security/**
+          name: trivy-diagnostic-index-attempt-${{ github.run_attempt }}
+          path: .tmp/trivy-diagnostic/index.json
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 14
 
-  docker-validation:
-    if: github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Upload diagnostic-only chunk 00
+        if: always() && hashFiles('.tmp/trivy-diagnostic/00') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          persist-credentials: false
+          name: trivy-diagnostic-00-attempt-${{ github.run_attempt }}
+          path: .tmp/trivy-diagnostic/00
+          include-hidden-files: true
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
 
-      - name: Validate development script syntax
-        run: sh -n scripts/run-dev.sh
+      - name: Upload diagnostic-only chunk 01
+        if: always() && hashFiles('.tmp/trivy-diagnostic/01') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trivy-diagnostic-01-attempt-${{ github.run_attempt }}
+          path: .tmp/trivy-diagnostic/01
+          include-hidden-files: true
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
 
-      - name: Lint development script when ShellCheck is available
-        run: |
-          if command -v shellcheck >/dev/null 2>&1; then
-            shellcheck scripts/run-dev.sh
-          else
-            echo "ShellCheck is not installed; skipping shellcheck lint."
-          fi
+      - name: Upload diagnostic-only chunk 02
+        if: always() && hashFiles('.tmp/trivy-diagnostic/02') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trivy-diagnostic-02-attempt-${{ github.run_attempt }}
+          path: .tmp/trivy-diagnostic/02
+          include-hidden-files: true
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
 
-      - name: Validate dotenv safety checks
-        run: |
-          trap 'rm -f .env' EXIT
-          cat > .env <<'EOF'
-          BAD-NAME=value
-          EOF
-          if ./scripts/run-dev.sh --prepare-only; then
-            echo "Expected invalid .env variable name to fail" >&2
-            exit 1
-          fi
+      - name: Upload diagnostic-only chunk 03
+        if: always() && hashFiles('.tmp/trivy-diagnostic/03') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trivy-diagnostic-03-attempt-${{ github.run_attempt }}
+          path: .tmp/trivy-diagnostic/03
+          include-hidden-files: true
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
 
-          cat > .env <<'EOF'
-          APP_DB_PASSWORD=$(echo unsafe)
-          EOF
-          if ./scripts/run-dev.sh --prepare-only; then
-            echo "Expected .env command substitution to fail" >&2
-            exit 1
-          fi
+      - name: Upload diagnostic-only chunk 04
+        if: always() && hashFiles('.tmp/trivy-diagnostic/04') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trivy-diagnostic-04-attempt-${{ github.run_attempt }}
+          path: .tmp/trivy-diagnostic/04
+          include-hidden-files: true
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
 
-          cat > .env <<'EOF'
-          APP_DB_PASSWORD="unterminated
-          EOF
-          if ./scripts/run-dev.sh --prepare-only; then
-            echo "Expected unterminated double-quoted .env value to fail" >&2
-            exit 1
-          fi
+      - name: Upload diagnostic-only chunk 05
+        if: always() && hashFiles('.tmp/trivy-diagnostic/05') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trivy-diagnostic-05-attempt-${{ github.run_attempt }}
+          path: .tmp/trivy-diagnostic/05
+          include-hidden-files: true
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
 
-          cat > .env <<'EOF'
-          APP_DB_PASSWORD='unterminated
-          EOF
-          if ./scripts/run-dev.sh --prepare-only; then
-            echo "Expected unterminated single-quoted .env value to fail" >&2
-            exit 1
-          fi
+      - name: Upload diagnostic-only chunk 06
+        if: always() && hashFiles('.tmp/trivy-diagnostic/06') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trivy-diagnostic-06-attempt-${{ github.run_attempt }}
+          path: .tmp/trivy-diagnostic/06
+          include-hidden-files: true
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
 
-          cat > .env <<'EOF'
-          DATABASE_USERNAME=postgres
-          EOF
-          if ./scripts/run-dev.sh --prepare-only; then
-            echo "Expected conflicting runtime/admin datasource user to fail" >&2
-            exit 1
-          fi
+      - name: Upload diagnostic-only chunk 07
+        if: always() && hashFiles('.tmp/trivy-diagnostic/07') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trivy-diagnostic-07-attempt-${{ github.run_attempt }}
+          path: .tmp/trivy-diagnostic/07
+          include-hidden-files: true
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
 
-      - name: Validate Compose configuration
-        run: docker compose config
+      - name: Upload diagnostic-only chunk 08
+        if: always() && hashFiles('.tmp/trivy-diagnostic/08') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trivy-diagnostic-08-attempt-${{ github.run_attempt }}
+          path: .tmp/trivy-diagnostic/08
+          include-hidden-files: true
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
 
-      - name: Build PostgreSQL image
-        run: docker compose build postgres
+      - name: Upload diagnostic-only chunk 09
+        if: always() && hashFiles('.tmp/trivy-diagnostic/09') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trivy-diagnostic-09-attempt-${{ github.run_attempt }}
+          path: .tmp/trivy-diagnostic/09
+          include-hidden-files: true
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
 
-      - name: Build bootstrap image
-        run: docker compose build database-role-bootstrap
+      - name: Upload diagnostic-only chunk 10
+        if: always() && hashFiles('.tmp/trivy-diagnostic/10') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trivy-diagnostic-10-attempt-${{ github.run_attempt }}
+          path: .tmp/trivy-diagnostic/10
+          include-hidden-files: true
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
 
-      - name: Prepare fresh local database with run-dev
-        run: ./scripts/run-dev.sh --prepare-only
+      - name: Upload diagnostic-only chunk 11
+        if: always() && hashFiles('.tmp/trivy-diagnostic/11') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trivy-diagnostic-11-attempt-${{ github.run_attempt }}
+          path: .tmp/trivy-diagnostic/11
+          include-hidden-files: true
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
 
-      - name: Verify runtime database role attributes
-        run: |
-          docker compose exec -T postgres psql \
-            -U "${POSTGRES_USER:-postgres}" \
-            -d "${POSTGRES_DB:-enterprise_shop_dev}" \
-            -v ON_ERROR_STOP=1 \
-            -c "SELECT rolname, rolcanlogin, rolsuper, rolcreatedb, rolcreaterole, rolreplication FROM pg_roles WHERE rolname = '${APP_DB_USER:-shop_dev}';"
-          docker compose exec -T postgres psql \
-            -U "${POSTGRES_USER:-postgres}" \
-            -d "${POSTGRES_DB:-enterprise_shop_dev}" \
-            -v ON_ERROR_STOP=1 \
-            -tAc "SELECT CASE WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${APP_DB_USER:-shop_dev}' AND rolcanlogin AND NOT rolsuper AND NOT rolcreatedb AND NOT rolcreaterole AND NOT rolreplication) THEN 'ok' ELSE 'invalid' END;" | grep -qx ok
+      - name: Upload diagnostic-only chunk 12
+        if: always() && hashFiles('.tmp/trivy-diagnostic/12') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trivy-diagnostic-12-attempt-${{ github.run_attempt }}
+          path: .tmp/trivy-diagnostic/12
+          include-hidden-files: true
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
 
-      - name: Re-run prepare-only without unnecessary bootstrap
-        run: |
-          ./scripts/run-dev.sh --prepare-only | tee /tmp/run-dev-idempotent.log
-          grep -q "bootstrap is not needed" /tmp/run-dev-idempotent.log
+      - name: Upload diagnostic-only chunk 13
+        if: always() && hashFiles('.tmp/trivy-diagnostic/13') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trivy-diagnostic-13-attempt-${{ github.run_attempt }}
+          path: .tmp/trivy-diagnostic/13
+          include-hidden-files: true
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
 
-      - name: Verify changed APP_DB_PASSWORD is repaired
-        run: |
-          APP_DB_PASSWORD=shop_dev_changed ./scripts/run-dev.sh --prepare-only
-          docker compose exec -T \
-            -e PGPASSWORD=shop_dev_changed \
-            postgres psql \
-              --host 127.0.0.1 \
-              --port 5432 \
-              --username "${APP_DB_USER:-shop_dev}" \
-              --dbname "${POSTGRES_DB:-enterprise_shop_dev}" \
-              -v ON_ERROR_STOP=1 \
-              -tAc "SELECT current_user;" | grep -qx "${APP_DB_USER:-shop_dev}"
+      - name: Upload diagnostic-only chunk 14
+        if: always() && hashFiles('.tmp/trivy-diagnostic/14') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trivy-diagnostic-14-attempt-${{ github.run_attempt }}
+          path: .tmp/trivy-diagnostic/14
+          include-hidden-files: true
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
 
-      - name: Verify excessive role attributes are repaired
-        run: |
-          docker compose exec -T postgres psql \
-            -U "${POSTGRES_USER:-postgres}" \
-            -d "${POSTGRES_DB:-enterprise_shop_dev}" \
-            -v ON_ERROR_STOP=1 \
-            -c "ALTER ROLE \"${APP_DB_USER:-shop_dev}\" CREATEDB;"
-          ./scripts/run-dev.sh --prepare-only
-          docker compose exec -T postgres psql \
-            -U "${POSTGRES_USER:-postgres}" \
-            -d "${POSTGRES_DB:-enterprise_shop_dev}" \
-            -v ON_ERROR_STOP=1 \
-            -tAc "SELECT CASE WHEN EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${APP_DB_USER:-shop_dev}' AND rolcanlogin AND NOT rolsuper AND NOT rolcreatedb AND NOT rolcreaterole AND NOT rolreplication) THEN 'ok' ELSE 'invalid' END;" | grep -qx ok
+      - name: Upload diagnostic-only chunk 15
+        if: always() && hashFiles('.tmp/trivy-diagnostic/15') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trivy-diagnostic-15-attempt-${{ github.run_attempt }}
+          path: .tmp/trivy-diagnostic/15
+          include-hidden-files: true
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
 
-      - name: Build application image
-        run: docker compose build app
-
-      - name: Start full Compose stack
-        run: docker compose --profile full up -d --build --wait
-
-      - name: Verify application health endpoint
-        run: curl --fail --show-error http://127.0.0.1:8080/actuator/health
-
-      - name: Verify runtime append-only evidence integrity
-        run: ./scripts/verify-runtime-append-only-integrity.sh
-
-      - name: Collect Compose status on failure
-        if: failure()
-        run: docker compose --profile full ps -a
-
-      - name: Collect PostgreSQL logs on failure
-        if: failure()
-        run: docker compose logs postgres
-
-      - name: Collect app logs on failure
-        if: failure()
-        run: docker compose --profile full logs app
-
-      - name: Shut down Compose stack
+      - name: Reject diagnostic evidence as a production qualification
         if: always()
-        run: docker compose --profile full down --volumes --remove-orphans
-
-  restore-pr-scope:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      run_restore: ${{ steps.scope.outputs.run_restore }}
-
-    steps:
-      - name: Checkout candidate source for restore scope detection
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-          ref: ${{ github.event.pull_request.head.sha }}
-
-      - name: Determine whether the PR affects restore execution
-        id: scope
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          python scripts/restore_pr_scope.py \
-            --base-sha "$BASE_SHA" \
-            --head-sha "$HEAD_SHA"
-
-  restore-rehearsal:
-    needs: restore-pr-scope
-    if: >-
-      always() &&
-      (github.event_name == 'push' ||
-       github.event_name == 'schedule' ||
-       github.event_name == 'workflow_dispatch' ||
-       (github.event_name == 'pull_request' && needs.restore-pr-scope.outputs.run_restore == 'true'))
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-
-    steps:
-      - name: Checkout restore rehearsal source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          ref: ${{ github.event_name == 'schedule' && 'master' || github.event_name == 'pull_request' && github.sha || github.ref }}
-
-      - name: Validate restore rehearsal script syntax
-        run: |
-          bash -n scripts/restore-rehearsal.sh
-          bash -n scripts/historical-forward-restore-rehearsal.sh
-
-      - name: Run synthetic PostgreSQL logical restore rehearsal
-        run: ./scripts/restore-rehearsal.sh
-
-      - name: Run historical-forward PostgreSQL restore rehearsal
-        run: ./scripts/historical-forward-restore-rehearsal.sh
-
-  container-security:
-    needs: trivy-candidate
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    env:
-      # Same reviewed Hadolint executable in the upstream scratch variant; removes vulnerable Alpine packages.
-      HADOLINT_IMAGE: docker.io/hadolint/hadolint:v2.14.0@sha256:27086352fd5e1907ea2b934eb1023f217c5ae087992eb59fde121dce9c9ff21e
-      # Verified upstream 0.75.0 source rebuilt twice with Go 1.27.4, x/net v0.62.0 and go-jose v4.1.6; immutable local configuration digest.
-      TRIVY_IMAGE: local/enterprise-shop-trivy:sha256-3bfc5ae49d785032c0fd6f2adcbb1317b53487e13760fb029ed124f3f0ad81bb
-      # Supported patched analysis toolchain; gosu applicability remains bound to the installed binary Go version.
-      GOSU_GOVULNCHECK_IMAGE: docker.io/library/golang:1.26.11-alpine3.24@sha256:ecb67f987aa1a57794c91d19ade7ae0209f2f0f5496aaef9e6ae85ddf92d02ab
-      # Official Docker Hub Alpine 3.20 multi-platform OCI index.
-      TRIVY_POLICY_TEST_IMAGE: docker.io/library/alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
-      RYUK_IMAGE: local/enterprise-shop-ryuk:sha256-058b8dd02c61538d32db02f54d91a147b15ef58e6be8b3867376e166615e229d
-      # Human-readable gosu release tag; CI verifies that it resolves to the pinned immutable commit before govulncheck.
-      GOSU_SOURCE_TAG: "1.19"
-      GOSU_SOURCE_COMMIT: 6456aaa0f3c854d199d0f037f068eb97515b7513
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-
-      - name: Check Trivy producer handoff
-        id: trivy-handoff
-        env:
-          TRIVY_PRODUCER_RESULT: ${{ needs.trivy-candidate.result }}
-          TRIVY_PRODUCER_HANDOFF: ${{ needs.trivy-candidate.outputs.handoff }}
-        run: python scripts/load-trivy-candidate.py --check-handoff
-
-      - name: Download exact Trivy producer artifacts
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          artifact-ids: ${{ steps.trivy-handoff.outputs.artifact-ids || 'missing' }}
-          digest-mismatch: error
-          path: .tmp/trivy-downloads
-
-      - name: Verify and load current-HEAD Trivy executable
-        env:
-          TRIVY_PRODUCER_ATTEMPT: ${{ steps.trivy-handoff.outputs.attempt }}
-          TRIVY_EXPECTED_CHUNKS: ${{ steps.trivy-handoff.outputs.chunks }}
-        run: python scripts/load-trivy-candidate.py --producer-attempt "$TRIVY_PRODUCER_ATTEMPT" --expected-chunks "$TRIVY_EXPECTED_CHUNKS"
-
-      - name: Prove unpublished Ryuk candidate build
-        run: python scripts/build-ryuk-candidate.py
-
-      - name: Upload unpublished Ryuk candidate proof
-        if: >-
-          always() && (success() || hashFiles(
-            '.tmp/ryuk-candidate/**',
-            '!.tmp/ryuk-candidate/image.tar',
-            '!.tmp/ryuk-candidate/layer.tar'
-          ) != '')
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ryuk-candidate-build-proof
-          path: |
-            .tmp/ryuk-candidate/**
-            !.tmp/ryuk-candidate/image.tar
-            !.tmp/ryuk-candidate/layer.tar
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Validate auxiliary container inventory
-        run: |
-          python scripts/validate-auxiliary-containers.py inventory
-          python -m unittest discover -s scripts/tests -p 'test_auxiliary_containers.py'
-          python -m unittest discover -s scripts/tests -p 'test_auxiliary_compressed_go.py'
-          python -m unittest discover -s scripts/tests -p 'test_ryuk_candidate*.py'
-
-      - name: Validate pinned container tool references
-        run: |
-          set -euo pipefail
-
-          validate_linux_amd64_image() {
-            local image="$1"
-
-            echo "Validating ${image}"
-            docker buildx imagetools inspect "${image}" >/dev/null
-            docker pull --platform linux/amd64 "${image}"
-
-            local platform
-            platform="$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "${image}")"
-            if [ "${platform}" != "linux/amd64" ]; then
-              echo "Expected linux/amd64 but resolved ${platform} for ${image}" >&2
-              exit 1
-            fi
-          }
-
-          validate_linux_amd64_image "${HADOLINT_IMAGE}"
-          docker image inspect "${TRIVY_IMAGE}" >/dev/null
-          validate_linux_amd64_image "${GOSU_GOVULNCHECK_IMAGE}"
-          validate_linux_amd64_image "docker.io/library/golang:1.27.4-alpine3.24@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280"
-          validate_linux_amd64_image "${TRIVY_POLICY_TEST_IMAGE}"
-          docker image inspect "${RYUK_IMAGE}" >/dev/null
-          validate_linux_amd64_image "docker.io/testcontainers/ryuk:0.14.0@sha256:7c1a8a9a47c780ed0f983770a662f80deb115d95cce3e2daa3d12115b8cd28f0"
-
-          docker run --rm --platform linux/amd64 "${HADOLINT_IMAGE}" hadolint --version | grep -F '2.14.0'
-          docker run --rm --platform linux/amd64 "${TRIVY_IMAGE}" version | grep -F 'Version: 0.75.0'
-          docker run --rm --platform linux/amd64 "${GOSU_GOVULNCHECK_IMAGE}" go version | grep -F 'go1.26.11 linux/amd64'
-          docker run --rm --platform linux/amd64 "${TRIVY_POLICY_TEST_IMAGE}" cat /etc/alpine-release | grep -E '^3\.20\.'
-
-      - name: Verify upstream Trivy executable provenance
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python scripts/verify-trivy-provenance.py
-
-      - name: Lint Dockerfiles with Hadolint
-        run: |
-          docker run --rm --platform linux/amd64 --network none \
-            -v "${PWD}:/workspace:ro" \
-            -w /workspace \
-            "${HADOLINT_IMAGE}" \
-            hadolint --ignore DL3008 Dockerfile docker/postgres/Dockerfile
-
-      - name: Cache Trivy database
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .tmp/container-security/trivy-cache
-          key: trivy-db-${{ runner.os }}-${{ github.run_id }}
-          restore-keys: |
-            trivy-db-${{ runner.os }}-
-
-      - name: Validate Trivy policy configuration
-        run: |
-          mkdir -p .tmp/container-security/trivy-cache
-          ruby -r yaml -r time -e '
-            entries = YAML.load_file(".trivyignore.yaml").fetch("vulnerabilities")
-            abort "expected one exact vulnerability exception" unless entries.length == 1
-            exception = entries.first
-            abort "unexpected exception ID" unless exception["id"] == "CVE-2025-68121"
-            abort "unexpected exception path" unless exception["paths"] == ["usr/local/bin/gosu"]
-            abort "missing exception statement" unless exception["statement"].is_a?(String) && !exception["statement"].strip.empty?
-            value = exception["expired_at"]
-            abort "expired_at must be RFC 3339" unless value.is_a?(String) && Time.iso8601(value).iso8601 == value
-          '
-          docker run --rm \
-            -v "${PWD}/.trivyignore.yaml:/workspace/.trivyignore.yaml:ro" \
-            -v "${PWD}/.tmp/container-security/trivy-cache:/root/.cache/trivy" \
-            -w /workspace \
-            "${TRIVY_IMAGE}" image --scanners vuln --severity CRITICAL --exit-code 0 --format table --ignorefile .trivyignore.yaml "${TRIVY_POLICY_TEST_IMAGE}"
-
-      - name: Validate reviewed builder boundary
-        run: |
-          python scripts/validate-builder-security.py stages
-          python -m unittest discover -s scripts/tests -p 'test_builder_security.py'
-
-      - name: Build CI-local images from fresh bases
-        env:
-          BUILDX_METADATA_PROVENANCE: max
-        run: |
-          mkdir -p .tmp/container-security/builder
-          docker buildx build --pull --platform linux/amd64 --target builder --load --tag enterprise-shop/builder:ci --metadata-file .tmp/container-security/builder/builder-build.json .
-          docker buildx build --pull --platform linux/amd64 --load --tag enterprise-shop/app:ci --metadata-file .tmp/container-security/builder/app-build.json .
-          docker build --pull --tag enterprise-shop/postgres:ci docker/postgres
-
-      - name: Compare scanners on actual application PostgreSQL and builder images
-        run: |
-          python scripts/verify-trivy-candidate-compatibility.py \
-            --build "${RUNNER_TEMP}/enterprise-shop-trivy" \
-            --directory .tmp/trivy-actual-compatibility \
-            --image enterprise-shop/app:ci --image enterprise-shop/postgres:ci --image enterprise-shop/builder:ci
-          python -c "import json, subprocess, sys; from pathlib import Path; sys.path.insert(0, 'scripts'); import trivy_candidate_evidence as e; e.validate_compatibility(Path('.tmp/trivy-actual-compatibility'), json.loads(e.CONTRACT.read_text()), subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip(), actual_images=True)"
-
-      - name: Upload actual image scanner compatibility
-        if: >-
-          always() && (success() || hashFiles(
-            '.tmp/trivy-actual-compatibility/**',
-            '!.tmp/trivy-actual-compatibility/inputs/**',
-            '!.tmp/trivy-actual-compatibility/cache/**',
-            '!.tmp/trivy-actual-compatibility/temporary/**'
-          ) != '')
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: trivy-actual-image-compatibility
-          path: |
-            .tmp/trivy-actual-compatibility/**
-            !.tmp/trivy-actual-compatibility/inputs/**
-            !.tmp/trivy-actual-compatibility/cache/**
-            !.tmp/trivy-actual-compatibility/temporary/**
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Record builder and runtime identities
-        env:
-          EXPECTED_SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: bash scripts/record-docker-builder.sh
-
-      - name: Generate builder raw vulnerability report and CycloneDX
-        run: bash scripts/scan-docker-builder.sh
-
-      - name: Retrieve Temurin JDK advisory evidence
-        run: python scripts/validate-builder-security.py fetch-jdk
-
-      - name: Upload builder security evidence
-        if: always() && (success() || hashFiles('.tmp/container-security/builder/**') != '')
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: docker-builder-security-evidence
-          path: .tmp/container-security/builder/**
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Collect auxiliary image vulnerability and SBOM evidence
-        env:
-          EXPECTED_SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: python scripts/scan-auxiliary-containers.py
-
-      - name: Verify application runtime Java version
-        run: |
-          java_properties="$(docker run --rm --entrypoint java enterprise-shop/app:ci -XshowSettings:properties -version 2>&1)"
-          printf '%s\n' "${java_properties}"
-          java_specification_version="$(printf '%s\n' "${java_properties}" | awk -F ' = ' '$1 ~ /^[[:space:]]*java\.specification\.version$/ { print $2 }')"
-          if [ "${java_specification_version}" != "21" ]; then
-            echo "Expected java.specification.version = 21, got: ${java_specification_version:-<missing>}" >&2
-            exit 1
-          fi
-          echo "Verified java.specification.version = ${java_specification_version}"
-
-      - name: Record PostgreSQL image metadata
-        run: |
-          docker image inspect enterprise-shop/postgres:ci --format '{{json .Id}} {{json .RepoTags}} {{json .RepoDigests}} {{json .Created}}'
-          docker run --rm --entrypoint gosu enterprise-shop/postgres:ci --version
-
-      - name: Prepare container security artifact directories
-        run: mkdir -p .tmp/container-security/trivy-cache .tmp/container-security/reports .tmp/container-security/sbom
-
-      - name: Generate raw vulnerability reports
-        run: |
-          docker run --rm \
-            -v /var/run/docker.sock:/var/run/docker.sock \
-            -v "${PWD}/.tmp/container-security/trivy-cache:/root/.cache/trivy" \
-            "${TRIVY_IMAGE}" image --scanners vuln --severity HIGH,CRITICAL --exit-code 0 --format table enterprise-shop/app:ci
-          docker run --rm \
-            -v /var/run/docker.sock:/var/run/docker.sock \
-            -v "${PWD}/.tmp/container-security/trivy-cache:/root/.cache/trivy" \
-            -v "${PWD}/.tmp/container-security/reports:/reports" \
-            "${TRIVY_IMAGE}" image --scanners vuln --list-all-pkgs --ignorefile /dev/null --exit-code 0 --format json --output /reports/enterprise-shop-app-trivy-raw.json enterprise-shop/app:ci
-          docker run --rm \
-            -v /var/run/docker.sock:/var/run/docker.sock \
-            -v "${PWD}/.tmp/container-security/trivy-cache:/root/.cache/trivy" \
-            "${TRIVY_IMAGE}" image --scanners vuln --severity HIGH,CRITICAL --exit-code 0 --format table enterprise-shop/postgres:ci
-          docker run --rm \
-            -v /var/run/docker.sock:/var/run/docker.sock \
-            -v "${PWD}/.tmp/container-security/trivy-cache:/root/.cache/trivy" \
-            -v "${PWD}/.tmp/container-security/reports:/reports" \
-            "${TRIVY_IMAGE}" image --scanners vuln --severity HIGH,CRITICAL --exit-code 0 --format json --output /reports/enterprise-shop-postgres-trivy-raw.json enterprise-shop/postgres:ci
-
-      - name: Generate CycloneDX SBOMs
-        run: |
-          docker run --rm \
-            -v /var/run/docker.sock:/var/run/docker.sock \
-            -v "${PWD}/.tmp/container-security/trivy-cache:/root/.cache/trivy" \
-            -v "${PWD}/.tmp/container-security/sbom:/sbom" \
-            "${TRIVY_IMAGE}" image --format cyclonedx --output /sbom/enterprise-shop-app.cdx.json enterprise-shop/app:ci
-          docker run --rm \
-            -v /var/run/docker.sock:/var/run/docker.sock \
-            -v "${PWD}/.tmp/container-security/trivy-cache:/root/.cache/trivy" \
-            -v "${PWD}/.tmp/container-security/sbom:/sbom" \
-            "${TRIVY_IMAGE}" image --format cyclonedx --output /sbom/enterprise-shop-postgres.cdx.json enterprise-shop/postgres:ci
-          python -m json.tool .tmp/container-security/sbom/enterprise-shop-app.cdx.json >/dev/null
-          python -m json.tool .tmp/container-security/sbom/enterprise-shop-postgres.cdx.json >/dev/null
-          grep -q 'enterprise-shop/app:ci' .tmp/container-security/sbom/enterprise-shop-app.cdx.json
-          grep -q 'enterprise-shop/postgres:ci' .tmp/container-security/sbom/enterprise-shop-postgres.cdx.json
-
-      - name: Upload vulnerability scan reports
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: container-vulnerability-reports
-          path: .tmp/container-security/reports/*.json
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload application SBOM
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: enterprise-shop-app-sbom
-          path: .tmp/container-security/sbom/enterprise-shop-app.cdx.json
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload PostgreSQL SBOM
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: enterprise-shop-postgres-sbom
-          path: .tmp/container-security/sbom/enterprise-shop-postgres.cdx.json
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Verify gosu CVE applicability with upstream govulncheck
-        run: |
-          set -euo pipefail
-
-          rm -rf .tmp/gosu-source
-          git clone \
-            --depth 1 \
-            --branch "${GOSU_SOURCE_TAG}" \
-            --single-branch \
-            https://github.com/tianon/gosu.git \
-            .tmp/gosu-source
-          cd .tmp/gosu-source
-
-          resolved_tag_commit="$(git rev-parse "refs/tags/${GOSU_SOURCE_TAG}^{commit}")"
-          if [ "${resolved_tag_commit}" != "${GOSU_SOURCE_COMMIT}" ]; then
-            echo "Expected gosu ${GOSU_SOURCE_TAG} to resolve to ${GOSU_SOURCE_COMMIT}, but resolved ${resolved_tag_commit}" >&2
-            exit 1
-          fi
-
-          if [ "$(git rev-parse HEAD)" != "${GOSU_SOURCE_COMMIT}" ]; then
-            echo "Checked-out gosu commit does not match the pinned source commit" >&2
-            exit 1
-          fi
-
-          test -x govulncheck-with-excludes.sh
-          test -f version.go
-          grep -F 'const Version = "1.19"' version.go
-
-          cd ../..
-          cp docker/postgres/gosu/go.mod docker/postgres/gosu/go.sum .tmp/gosu-source/
-          bash scripts/run-gosu-govulncheck.sh
-
-      - name: Verify patched gosu privilege transition and PostgreSQL runtime
-        run: python scripts/test-gosu-runtime.py --image enterprise-shop/postgres:ci --output .tmp/container-security/gosu/runtime.json
-
-      - name: Set up Java 21
-        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
-        with:
-          distribution: temurin
-          java-version: '21'
-
-      - name: Test component-aware vulnerability policy
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(command -v java)" -ef "$JAVA_HOME/bin/java"
-          test "$(command -v javac)" -ef "$JAVA_HOME/bin/javac"
-          runtime=$(java -version 2>&1)
-          compiler=$(javac -version 2>&1)
-          printf '%s\n' "$runtime" "$compiler"
-          [[ "$runtime" == 'openjdk version "21.'* && "$compiler" == 'javac 21.'* ]]
-          python -m unittest discover -s scripts/tests -p 'test_*.py'
-
-      - name: Validate raw reports against component-aware HIGH policy
-        run: |
-          python scripts/validate-container-vulnerability-policy.py application .tmp/container-security/reports/enterprise-shop-app-trivy-raw.json \
-            --sbom .tmp/container-security/sbom/enterprise-shop-app.cdx.json \
-            --image-id "$(docker image inspect --format '{{.Id}}' enterprise-shop/app:ci)"
-          python scripts/validate-container-vulnerability-policy.py postgres .tmp/container-security/reports/enterprise-shop-postgres-trivy-raw.json
-
-      - name: Enforce builder HIGH and CRITICAL vulnerability policy
-        run: python scripts/validate-builder-security.py evidence
-
-      - name: Upload builder policy decision
-        if: always() && hashFiles('.tmp/container-security/builder/policy-result.json') != ''
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: docker-builder-policy-result
-          path: .tmp/container-security/builder/policy-result.json
-          if-no-files-found: warn
-          retention-days: 14
-
-      - name: Enforce application HIGH and CRITICAL vulnerability policy
-        run: |
-          docker run --rm \
-            -v /var/run/docker.sock:/var/run/docker.sock \
-            -v "${PWD}/.tmp/container-security/trivy-cache:/root/.cache/trivy" \
-            "${TRIVY_IMAGE}" image --scanners vuln --severity HIGH,CRITICAL --exit-code 1 --format table enterprise-shop/app:ci
-
-      - name: Enforce PostgreSQL CRITICAL vulnerability policy
-        run: |
-          docker run --rm \
-            -v /var/run/docker.sock:/var/run/docker.sock \
-            -v "${PWD}/.tmp/container-security/trivy-cache:/root/.cache/trivy" \
-            -v "${PWD}/.trivyignore.yaml:/workspace/.trivyignore.yaml:ro" \
-            -w /workspace \
-            "${TRIVY_IMAGE}" image --scanners vuln --severity CRITICAL --exit-code 1 --format table --ignorefile .trivyignore.yaml --show-suppressed enterprise-shop/postgres:ci
-
-      - name: Upload auxiliary container evidence before policy
-        if: >-
-          always() && (success() || hashFiles(
-            '.tmp/container-security/auxiliary/**',
-            '!.tmp/container-security/auxiliary/scanner/source/**',
-            '!.tmp/container-security/auxiliary/scanner/image.tar',
-            '!.tmp/container-security/auxiliary/scanner/layer.tar',
-            '!.tmp/container-security/auxiliary/scanner/trivy.*',
-            '!.tmp/container-security/auxiliary/scanner/govulncheck',
-            '!.tmp/container-security/auxiliary/scanner/upstream.tar.gz',
-            '!.tmp/container-security/auxiliary/scanner/sdk.tar.gz',
-            '!.tmp/container-security/auxiliary/ryuk/image.tar',
-            '!.tmp/container-security/auxiliary/ryuk/layer.tar'
-          ) != '')
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: auxiliary-container-evidence
-          path: |
-            .tmp/container-security/auxiliary/**
-            !.tmp/container-security/auxiliary/scanner/source/**
-            !.tmp/container-security/auxiliary/scanner/image.tar
-            !.tmp/container-security/auxiliary/scanner/layer.tar
-            !.tmp/container-security/auxiliary/scanner/trivy.*
-            !.tmp/container-security/auxiliary/scanner/govulncheck
-            !.tmp/container-security/auxiliary/scanner/upstream.tar.gz
-            !.tmp/container-security/auxiliary/scanner/sdk.tar.gz
-            !.tmp/container-security/auxiliary/ryuk/image.tar
-            !.tmp/container-security/auxiliary/ryuk/layer.tar
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload auxiliary Ryuk image payload
-        if: >-
-          always() && (success() || hashFiles(
-            '.tmp/container-security/auxiliary/ryuk/image.tar',
-            '.tmp/container-security/auxiliary/ryuk/layer.tar'
-          ) != '')
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: auxiliary-ryuk-image-payload
-          path: |
-            .tmp/container-security/auxiliary/ryuk/image.tar
-            .tmp/container-security/auxiliary/ryuk/layer.tar
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Enforce auxiliary HIGH and CRITICAL policy
-        run: python scripts/validate-auxiliary-containers.py evidence
-
-      - name: Upload auxiliary container policy decision
-        if: >-
-          always() && (success() || hashFiles(
-            '.tmp/container-security/auxiliary/policy-result.json',
-            '.tmp/container-security/gosu/*.txt',
-            '.tmp/container-security/gosu/*.json',
-            '.tmp/container-security/gosu/gosu'
-          ) != '')
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: auxiliary-container-policy-result
-          path: |
-            .tmp/container-security/auxiliary/policy-result.json
-            .tmp/container-security/gosu/*.txt
-            .tmp/container-security/gosu/*.json
-            .tmp/container-security/gosu/gosu
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 14
-
-  deploy-pages:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
-    needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    env:
-      PAGES_ARTIFACT_NAME: github-pages-${{ github.run_attempt }}
-
-    steps:
-      - name: Download static API docs site
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          # An empty artifact-ids input makes the download action select all artifacts.
-          artifact-ids: ${{ needs.build.outputs.api-docs-site-id || 'missing' }}
-          path: target/generated-docs/site
-          digest-mismatch: error
-
-      - name: Configure GitHub Pages
-        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
-
-      - name: Upload GitHub Pages artifact
-        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
-        with:
-          name: ${{ env.PAGES_ARTIFACT_NAME }}
-          path: target/generated-docs/site
-
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
-        with:
-          artifact_name: ${{ env.PAGES_ARTIFACT_NAME }}
+          echo 'This diagnostic job cannot provide a successful production qualification.'
+          exit 1
