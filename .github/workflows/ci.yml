@@ -59,6 +59,8 @@ jobs:
   trivy-candidate:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    outputs:
+      handoff: ${{ steps.trivy-handoff.outputs.handoff }}
     env:
       DOCKER_HOST: unix:///var/run/docker.sock
     steps:
@@ -66,10 +68,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ github.event_name == 'schedule' && 'master' || github.event.pull_request.head.sha || github.ref }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Verify original upstream Trivy executable provenance
-        id: verify-upstream-trivy
         env:
           GH_TOKEN: ${{ github.token }}
         run: python scripts/verify-trivy-provenance.py --upstream-only
@@ -91,10 +92,30 @@ jobs:
         run: python scripts/verify-trivy-provenance.py --build .tmp/trivy-candidate
 
       - name: Upload Trivy candidate collection evidence
-        if: always() && (steps.verify-upstream-trivy.outcome != 'failure' || hashFiles('.tmp/container-security/auxiliary/scanner-provenance/**') != '')
+        id: collection
+        if: >-
+          always() && (success() || hashFiles(
+            '.tmp/trivy-candidate/**',
+            '!.tmp/trivy-candidate/cache-*/**',
+            '!.tmp/trivy-candidate/independent-source/cache-*/**',
+            '!.tmp/trivy-candidate/independent-source/govulncheck',
+            '!.tmp/trivy-candidate/source/**',
+            '!.tmp/trivy-candidate/trivy.*',
+            '!.tmp/trivy-candidate/govulncheck',
+            '!.tmp/trivy-candidate/image.tar',
+            '!.tmp/trivy-candidate/layer.tar',
+            '!.tmp/trivy-candidate/upstream.tar.gz',
+            '!.tmp/trivy-candidate/sdk.tar.gz',
+            '!.tmp/trivy-candidate/transport/**',
+            '.tmp/container-security/auxiliary/scanner-provenance/**',
+            '.tmp/trivy-compatibility/**',
+            '!.tmp/trivy-compatibility/inputs/**',
+            '!.tmp/trivy-compatibility/cache/**',
+            '!.tmp/trivy-compatibility/temporary/**'
+          ) != '')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: trivy-candidate-collection
+          name: trivy-candidate-collection-attempt-${{ github.run_attempt }}
           path: |
             .tmp/trivy-candidate/**
             !.tmp/trivy-candidate/cache-*/**
@@ -118,112 +139,142 @@ jobs:
           retention-days: 14
 
       - name: Upload candidate payload 00
+        id: payload-00
         if: always() && hashFiles('.tmp/trivy-candidate/transport/00') != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: trivy-candidate-payload-00
+          name: trivy-candidate-payload-00-attempt-${{ github.run_attempt }}
           path: .tmp/trivy-candidate/transport/00
           if-no-files-found: error
           retention-days: 14
 
       - name: Upload candidate payload 01
+        id: payload-01
         if: always() && hashFiles('.tmp/trivy-candidate/transport/01') != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: trivy-candidate-payload-01
+          name: trivy-candidate-payload-01-attempt-${{ github.run_attempt }}
           path: .tmp/trivy-candidate/transport/01
           if-no-files-found: error
           retention-days: 14
 
       - name: Upload candidate payload 02
+        id: payload-02
         if: always() && hashFiles('.tmp/trivy-candidate/transport/02') != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: trivy-candidate-payload-02
+          name: trivy-candidate-payload-02-attempt-${{ github.run_attempt }}
           path: .tmp/trivy-candidate/transport/02
           if-no-files-found: error
           retention-days: 14
 
       - name: Upload candidate payload 03
+        id: payload-03
         if: always() && hashFiles('.tmp/trivy-candidate/transport/03') != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: trivy-candidate-payload-03
+          name: trivy-candidate-payload-03-attempt-${{ github.run_attempt }}
           path: .tmp/trivy-candidate/transport/03
           if-no-files-found: error
           retention-days: 14
 
       - name: Upload candidate payload 04
+        id: payload-04
         if: always() && hashFiles('.tmp/trivy-candidate/transport/04') != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: trivy-candidate-payload-04
+          name: trivy-candidate-payload-04-attempt-${{ github.run_attempt }}
           path: .tmp/trivy-candidate/transport/04
           if-no-files-found: error
           retention-days: 14
 
       - name: Upload candidate payload 05
+        id: payload-05
         if: always() && hashFiles('.tmp/trivy-candidate/transport/05') != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: trivy-candidate-payload-05
+          name: trivy-candidate-payload-05-attempt-${{ github.run_attempt }}
           path: .tmp/trivy-candidate/transport/05
           if-no-files-found: error
           retention-days: 14
 
       - name: Upload candidate payload 06
+        id: payload-06
         if: always() && hashFiles('.tmp/trivy-candidate/transport/06') != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: trivy-candidate-payload-06
+          name: trivy-candidate-payload-06-attempt-${{ github.run_attempt }}
           path: .tmp/trivy-candidate/transport/06
           if-no-files-found: error
           retention-days: 14
 
       - name: Upload candidate payload 07
+        id: payload-07
         if: always() && hashFiles('.tmp/trivy-candidate/transport/07') != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: trivy-candidate-payload-07
+          name: trivy-candidate-payload-07-attempt-${{ github.run_attempt }}
           path: .tmp/trivy-candidate/transport/07
           if-no-files-found: error
           retention-days: 14
 
       - name: Upload candidate payload 08
+        id: payload-08
         if: always() && hashFiles('.tmp/trivy-candidate/transport/08') != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: trivy-candidate-payload-08
+          name: trivy-candidate-payload-08-attempt-${{ github.run_attempt }}
           path: .tmp/trivy-candidate/transport/08
           if-no-files-found: error
           retention-days: 14
 
       - name: Upload candidate payload 09
+        id: payload-09
         if: always() && hashFiles('.tmp/trivy-candidate/transport/09') != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: trivy-candidate-payload-09
+          name: trivy-candidate-payload-09-attempt-${{ github.run_attempt }}
           path: .tmp/trivy-candidate/transport/09
           if-no-files-found: error
           retention-days: 14
 
       - name: Upload candidate payload 10
+        id: payload-10
         if: always() && hashFiles('.tmp/trivy-candidate/transport/10') != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: trivy-candidate-payload-10
+          name: trivy-candidate-payload-10-attempt-${{ github.run_attempt }}
           path: .tmp/trivy-candidate/transport/10
           if-no-files-found: error
           retention-days: 14
 
       - name: Upload candidate payload 11
+        id: payload-11
         if: always() && hashFiles('.tmp/trivy-candidate/transport/11') != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: trivy-candidate-payload-11
+          name: trivy-candidate-payload-11-attempt-${{ github.run_attempt }}
           path: .tmp/trivy-candidate/transport/11
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish successful Trivy producer handoff
+        id: trivy-handoff
+        env:
+          TRIVY_COLLECTION_ID: ${{ steps.collection.outputs.artifact-id }}
+          TRIVY_PAYLOAD_00: ${{ steps.payload-00.outputs.artifact-id }}
+          TRIVY_PAYLOAD_01: ${{ steps.payload-01.outputs.artifact-id }}
+          TRIVY_PAYLOAD_02: ${{ steps.payload-02.outputs.artifact-id }}
+          TRIVY_PAYLOAD_03: ${{ steps.payload-03.outputs.artifact-id }}
+          TRIVY_PAYLOAD_04: ${{ steps.payload-04.outputs.artifact-id }}
+          TRIVY_PAYLOAD_05: ${{ steps.payload-05.outputs.artifact-id }}
+          TRIVY_PAYLOAD_06: ${{ steps.payload-06.outputs.artifact-id }}
+          TRIVY_PAYLOAD_07: ${{ steps.payload-07.outputs.artifact-id }}
+          TRIVY_PAYLOAD_08: ${{ steps.payload-08.outputs.artifact-id }}
+          TRIVY_PAYLOAD_09: ${{ steps.payload-09.outputs.artifact-id }}
+          TRIVY_PAYLOAD_10: ${{ steps.payload-10.outputs.artifact-id }}
+          TRIVY_PAYLOAD_11: ${{ steps.payload-11.outputs.artifact-id }}
+        run: python scripts/load-trivy-candidate.py --publish-handoff .tmp/trivy-candidate/transport.json
 
   build:
     needs: trivy-candidate
@@ -238,16 +289,27 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ github.event_name == 'push' && github.sha || github.event_name == 'schedule' && 'master' || github.event.pull_request.head.sha || github.ref }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
-      - name: Download same-run verified Trivy evidence
+      - name: Check Trivy producer handoff
+        id: trivy-handoff
+        env:
+          TRIVY_PRODUCER_RESULT: ${{ needs.trivy-candidate.result }}
+          TRIVY_PRODUCER_HANDOFF: ${{ needs.trivy-candidate.outputs.handoff }}
+        run: python scripts/load-trivy-candidate.py --check-handoff
+
+      - name: Download exact Trivy producer artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: trivy-candidate-*
+          artifact-ids: ${{ steps.trivy-handoff.outputs.artifact-ids || 'missing' }}
+          digest-mismatch: error
           path: .tmp/trivy-downloads
 
       - name: Verify and load current-HEAD Trivy executable
-        run: python scripts/load-trivy-candidate.py
+        env:
+          TRIVY_PRODUCER_ATTEMPT: ${{ steps.trivy-handoff.outputs.attempt }}
+          TRIVY_EXPECTED_CHUNKS: ${{ steps.trivy-handoff.outputs.chunks }}
+        run: python scripts/load-trivy-candidate.py --producer-attempt "$TRIVY_PRODUCER_ATTEMPT" --expected-chunks "$TRIVY_EXPECTED_CHUNKS"
 
       - name: Validate live protected-master policy
         env:
@@ -308,7 +370,13 @@ jobs:
             }
 
       - name: Upload Ryuk compatibility evidence
-        if: always()
+        if: >-
+          always() && (success() || hashFiles(
+            'target/ryuk-compatibility/**',
+            '.tmp/ryuk-compatibility/**',
+            '.tmp/ryuk-candidate/build-receipt.json',
+            'target/failsafe-reports/TEST-*RyukExecutionIT.xml'
+          ) != '')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ryuk-compatibility-evidence
@@ -427,7 +495,7 @@ jobs:
         run: python scripts/scan-build-tools.py
 
       - name: Upload build-tool security evidence
-        if: always()
+        if: always() && (success() || hashFiles('.tmp/build-tool-security/**') != '')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: build-tool-security-evidence
@@ -647,13 +715,13 @@ jobs:
     env:
       # Same reviewed Hadolint executable in the upstream scratch variant; removes vulnerable Alpine packages.
       HADOLINT_IMAGE: docker.io/hadolint/hadolint:v2.14.0@sha256:27086352fd5e1907ea2b934eb1023f217c5ae087992eb59fde121dce9c9ff21e
-      # Verified upstream 0.75.0 source rebuilt twice with Go 1.27.4, x/net v0.62.0 and go-jose v4.1.6; immutable local configuration digest.
-      TRIVY_IMAGE: local/enterprise-shop-trivy:sha256-3bfc5ae49d785032c0fd6f2adcbb1317b53487e13760fb029ed124f3f0ad81bb
+      # Verified upstream 0.75.0 source rebuilt twice with Go 1.27.5, x/net v0.62.0 and go-jose v4.1.6; immutable local configuration digest.
+      TRIVY_IMAGE: local/enterprise-shop-trivy:sha256-cff1338ff1c06a97abe8983646af964951641e3e353104121d8f9ba9732c9c02
       # Supported patched analysis toolchain; gosu applicability remains bound to the installed binary Go version.
-      GOSU_GOVULNCHECK_IMAGE: docker.io/library/golang:1.26.11-alpine3.24@sha256:ecb67f987aa1a57794c91d19ade7ae0209f2f0f5496aaef9e6ae85ddf92d02ab
+      GOSU_GOVULNCHECK_IMAGE: docker.io/library/golang:1.26.12-alpine3.25@sha256:f815394e802e54d6f26564a4294d7da9a196f00c78b7029996f146e333bf6526
       # Official Docker Hub Alpine 3.20 multi-platform OCI index.
       TRIVY_POLICY_TEST_IMAGE: docker.io/library/alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
-      RYUK_IMAGE: local/enterprise-shop-ryuk:sha256-058b8dd02c61538d32db02f54d91a147b15ef58e6be8b3867376e166615e229d
+      RYUK_IMAGE: local/enterprise-shop-ryuk:sha256-15a83e05a58700970bf49209f7c43abb8fb594e0288c60bf13c032c067c32e86
       # Human-readable gosu release tag; CI verifies that it resolves to the pinned immutable commit before govulncheck.
       GOSU_SOURCE_TAG: "1.19"
       GOSU_SOURCE_COMMIT: 6456aaa0f3c854d199d0f037f068eb97515b7513
@@ -663,22 +731,38 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ github.event_name == 'schedule' && 'master' || github.event.pull_request.head.sha || github.ref }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
-      - name: Download same-run verified Trivy evidence
+      - name: Check Trivy producer handoff
+        id: trivy-handoff
+        env:
+          TRIVY_PRODUCER_RESULT: ${{ needs.trivy-candidate.result }}
+          TRIVY_PRODUCER_HANDOFF: ${{ needs.trivy-candidate.outputs.handoff }}
+        run: python scripts/load-trivy-candidate.py --check-handoff
+
+      - name: Download exact Trivy producer artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: trivy-candidate-*
+          artifact-ids: ${{ steps.trivy-handoff.outputs.artifact-ids || 'missing' }}
+          digest-mismatch: error
           path: .tmp/trivy-downloads
 
       - name: Verify and load current-HEAD Trivy executable
-        run: python scripts/load-trivy-candidate.py
+        env:
+          TRIVY_PRODUCER_ATTEMPT: ${{ steps.trivy-handoff.outputs.attempt }}
+          TRIVY_EXPECTED_CHUNKS: ${{ steps.trivy-handoff.outputs.chunks }}
+        run: python scripts/load-trivy-candidate.py --producer-attempt "$TRIVY_PRODUCER_ATTEMPT" --expected-chunks "$TRIVY_EXPECTED_CHUNKS"
 
       - name: Prove unpublished Ryuk candidate build
         run: python scripts/build-ryuk-candidate.py
 
       - name: Upload unpublished Ryuk candidate proof
-        if: always()
+        if: >-
+          always() && (success() || hashFiles(
+            '.tmp/ryuk-candidate/**',
+            '!.tmp/ryuk-candidate/image.tar',
+            '!.tmp/ryuk-candidate/layer.tar'
+          ) != '')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ryuk-candidate-build-proof
@@ -719,14 +803,14 @@ jobs:
           validate_linux_amd64_image "${HADOLINT_IMAGE}"
           docker image inspect "${TRIVY_IMAGE}" >/dev/null
           validate_linux_amd64_image "${GOSU_GOVULNCHECK_IMAGE}"
-          validate_linux_amd64_image "docker.io/library/golang:1.27.4-alpine3.24@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280"
+          validate_linux_amd64_image "docker.io/library/golang:1.27.5-alpine3.25@sha256:0b07b382df676c9676f48b3a675e0bf1b7fdd9b99d359351f2358fe9244d6eeb"
           validate_linux_amd64_image "${TRIVY_POLICY_TEST_IMAGE}"
           docker image inspect "${RYUK_IMAGE}" >/dev/null
           validate_linux_amd64_image "docker.io/testcontainers/ryuk:0.14.0@sha256:7c1a8a9a47c780ed0f983770a662f80deb115d95cce3e2daa3d12115b8cd28f0"
 
           docker run --rm --platform linux/amd64 "${HADOLINT_IMAGE}" hadolint --version | grep -F '2.14.0'
           docker run --rm --platform linux/amd64 "${TRIVY_IMAGE}" version | grep -F 'Version: 0.75.0'
-          docker run --rm --platform linux/amd64 "${GOSU_GOVULNCHECK_IMAGE}" go version | grep -F 'go1.26.11 linux/amd64'
+          docker run --rm --platform linux/amd64 "${GOSU_GOVULNCHECK_IMAGE}" go version | grep -F 'go1.26.12 linux/amd64'
           docker run --rm --platform linux/amd64 "${TRIVY_POLICY_TEST_IMAGE}" cat /etc/alpine-release | grep -E '^3\.20\.'
 
       - name: Verify upstream Trivy executable provenance
@@ -792,7 +876,13 @@ jobs:
           python -c "import json, subprocess, sys; from pathlib import Path; sys.path.insert(0, 'scripts'); import trivy_candidate_evidence as e; e.validate_compatibility(Path('.tmp/trivy-actual-compatibility'), json.loads(e.CONTRACT.read_text()), subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip(), actual_images=True)"
 
       - name: Upload actual image scanner compatibility
-        if: always()
+        if: >-
+          always() && (success() || hashFiles(
+            '.tmp/trivy-actual-compatibility/**',
+            '!.tmp/trivy-actual-compatibility/inputs/**',
+            '!.tmp/trivy-actual-compatibility/cache/**',
+            '!.tmp/trivy-actual-compatibility/temporary/**'
+          ) != '')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: trivy-actual-image-compatibility
@@ -817,7 +907,7 @@ jobs:
         run: python scripts/validate-builder-security.py fetch-jdk
 
       - name: Upload builder security evidence
-        if: always()
+        if: always() && (success() || hashFiles('.tmp/container-security/builder/**') != '')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: docker-builder-security-evidence
@@ -976,7 +1066,7 @@ jobs:
         run: python scripts/validate-builder-security.py evidence
 
       - name: Upload builder policy decision
-        if: always()
+        if: always() && hashFiles('.tmp/container-security/builder/policy-result.json') != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: docker-builder-policy-result
@@ -1001,7 +1091,19 @@ jobs:
             "${TRIVY_IMAGE}" image --scanners vuln --severity CRITICAL --exit-code 1 --format table --ignorefile .trivyignore.yaml --show-suppressed enterprise-shop/postgres:ci
 
       - name: Upload auxiliary container evidence before policy
-        if: always()
+        if: >-
+          always() && (success() || hashFiles(
+            '.tmp/container-security/auxiliary/**',
+            '!.tmp/container-security/auxiliary/scanner/source/**',
+            '!.tmp/container-security/auxiliary/scanner/image.tar',
+            '!.tmp/container-security/auxiliary/scanner/layer.tar',
+            '!.tmp/container-security/auxiliary/scanner/trivy.*',
+            '!.tmp/container-security/auxiliary/scanner/govulncheck',
+            '!.tmp/container-security/auxiliary/scanner/upstream.tar.gz',
+            '!.tmp/container-security/auxiliary/scanner/sdk.tar.gz',
+            '!.tmp/container-security/auxiliary/ryuk/image.tar',
+            '!.tmp/container-security/auxiliary/ryuk/layer.tar'
+          ) != '')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: auxiliary-container-evidence
@@ -1021,7 +1123,11 @@ jobs:
           retention-days: 14
 
       - name: Upload auxiliary Ryuk image payload
-        if: always()
+        if: >-
+          always() && (success() || hashFiles(
+            '.tmp/container-security/auxiliary/ryuk/image.tar',
+            '.tmp/container-security/auxiliary/ryuk/layer.tar'
+          ) != '')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: auxiliary-ryuk-image-payload
@@ -1036,7 +1142,13 @@ jobs:
         run: python scripts/validate-auxiliary-containers.py evidence
 
       - name: Upload auxiliary container policy decision
-        if: always()
+        if: >-
+          always() && (success() || hashFiles(
+            '.tmp/container-security/auxiliary/policy-result.json',
+            '.tmp/container-security/gosu/*.txt',
+            '.tmp/container-security/gosu/*.json',
+            '.tmp/container-security/gosu/gosu'
+          ) != '')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: auxiliary-container-policy-result

@@ -9,7 +9,6 @@ import os
 import shutil
 import subprocess
 import tarfile
-from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -60,15 +59,7 @@ def packages(report):
 
 
 def database(path):
-    value = read(path)
-    now = datetime.now(timezone.utc)
-    updated, next_update, downloaded = (datetime.fromisoformat(value[k].replace('Z', '+00:00'))
-                                       for k in ('UpdatedAt', 'NextUpdate', 'DownloadedAt'))
-    require(value['Version'] == 2 and updated <= downloaded <= now < next_update
-            and (now - updated).total_seconds() < 172800
-            and (next_update - updated).total_seconds() <= 172800,
-            'Malformed/stale vulnerability database')
-    return value
+    return EVIDENCE.validate_database(read(path))
 
 
 def collect(build, directory, actual_images=()):

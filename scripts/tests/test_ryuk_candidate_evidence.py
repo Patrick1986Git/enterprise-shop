@@ -208,7 +208,8 @@ class CandidateEvidenceTest(unittest.TestCase):
                 acquisition = json.loads((directory / 'binary-go-acquisition.json').read_bytes())
                 checked_at = CANDIDATE.ADVISORY.timestamp(acquisition['completed_at']) + timedelta(seconds=1)
                 CANDIDATE.ADVISORY.datetime.now.return_value = checked_at
-                CANDIDATE.validate_advisory_analysis(candidate, receipt, directory, candidate['buildinfo'])
+                historical = {**candidate, 'go_version': candidate['proof']['go_version']}
+                CANDIDATE.validate_advisory_analysis(historical, receipt, directory, candidate['buildinfo'])
 
     def test_vulnerable_go_standard_library_cannot_be_a_clean_candidate(self):
         current = ('go' + self.candidate['go_version']).encode()
@@ -216,7 +217,7 @@ class CandidateEvidenceTest(unittest.TestCase):
         with self.assertRaises(ValueError): self.validate()
 
     def test_previous_go_candidates_cannot_reauthorize_themselves(self):
-        for version in ['1.26.8', '1.26.9', '1.26.10']:
+        for version in ['1.26.8', '1.26.9', '1.26.10', '1.26.11']:
             with self.subTest(version=version):
                 self.candidate['go_version'] = self.image['go_version'] = version
                 self.candidate['buildinfo']['go_version'] = version
@@ -351,7 +352,7 @@ class CandidateEvidenceTest(unittest.TestCase):
 
     def test_stale_compiler_proof_is_rejected_with_an_unchanged_sdk(self):
         path = self.directory / 'compiler-proof.json'
-        self.put(path.name, path.read_bytes().replace(b'go1.26.11', b'go1.26.10'))
+        self.put(path.name, path.read_bytes().replace(('go' + BUILD.GO_VERSION).encode(), b'go1.26.11'))
         with self.assertRaisesRegex(ValueError, 'compiler proof mismatch'):
             self.validate()
 

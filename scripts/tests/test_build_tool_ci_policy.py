@@ -26,7 +26,7 @@ class BuildToolCiPolicyTest(unittest.TestCase):
     def test_readonly_pr_gate_and_protected_master_schedule_cannot_silently_disappear(self):
         self.assertIn("github.event_name == 'pull_request'", self.build)
         self.assertIn("github.event_name == 'schedule'", self.build)
-        self.assertIn("github.event_name == 'schedule' && 'master' || github.event.pull_request.head.sha || github.ref", self.build)
+        self.assertIn('ref: ${{ github.event.pull_request.head.sha || github.sha }}', self.build)
         self.assertNotIn('contents: write', self.build)
         self.assertNotIn('pull_request_target', self.build)
         self.assertNotIn('secrets.', self.build)
