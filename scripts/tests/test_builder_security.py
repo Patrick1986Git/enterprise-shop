@@ -28,6 +28,19 @@ class BuilderStagePolicyTest(unittest.TestCase):
             with self.subTest(changed=changed), self.assertRaises(ValueError):
                 POLICY.validate_stages(changed)
 
+    def test_unreviewed_apt_commands_fail_in_both_stages(self):
+        dockerfile = (ROOT / 'Dockerfile').read_text()
+        for stage, packages in (('builder', 'unzip libssl3'), ('runtime', 'curl libssl3 openssl')):
+            install = f'&& apt-get install --no-install-recommends --no-remove -y {packages} libc-bin libc6 locales'
+            self.assertIn(install, dockerfile)
+            for replacement in (install.removesuffix(' locales'),
+                                install.replace('install ', 'install --allow-unauthenticated '),
+                                install.replace('&& ', '|| '),
+                                install + ' && apt-get upgrade -y'):
+                with self.subTest(stage=stage, replacement=replacement):
+                    with self.assertRaisesRegex(ValueError, f'Unreviewed {stage} APT'):
+                        POLICY.validate_stages(dockerfile.replace(install, replacement))
+
 
 class BuilderEvidencePolicyTest(unittest.TestCase):
     def setUp(self):
@@ -112,10 +125,35 @@ class BuilderEvidencePolicyTest(unittest.TestCase):
             {'Version': '6.0', 'Release': '26ubuntu3.2'}))
 
     def test_installed_dpkg_inventory_is_not_a_hand_maintained_tool_list(self):
-        text = '\n'.join(f'{k}\t{v}\tamd64\tinstalled' for k, v in self.packages.items())
-        self.assertEqual(self.packages, POLICY.dpkg_inventory(text))
+        text = '\n'.join(f'{k}\t{v}\tamd64\tinstalled\t{k}' for k, v in self.packages.items())
+        self.assertEqual((self.packages, {}), POLICY.dpkg_inventory(text, 'builder'))
         with self.assertRaises(ValueError):
-            POLICY.dpkg_inventory('bash\t5.1\tamd64\tinstalled')
+            POLICY.dpkg_inventory('bash\t5.1\tamd64\tinstalled\tbash', 'builder')
+
+    def test_installed_glibc_inventory_accepts_fixed_and_later_debian_revisions(self):
+        text = (
+            'libc-bin\t2.35-0ubuntu3.19\tamd64\tinstalled\tglibc\n'
+            'libc6\t2.35-0ubuntu3.20\tamd64\tinstalled\tglibc\n'
+            'locales\t2.35-0ubuntu3.100\tall\tinstalled\tglibc\n'
+            'bash\t5.1\tamd64\tinstalled\tbash\n'
+        )
+        _, glibc = POLICY.dpkg_inventory(text, 'runtime')
+        self.assertEqual({'libc-bin', 'libc6', 'locales'}, glibc.keys())
+        POLICY.validate_glibc_inventory(glibc, 'runtime')
+
+    def test_each_glibc_package_must_be_installed_and_fixed(self):
+        fixed = {name: '2.35-0ubuntu3.19' for name in ('libc-bin', 'libc6', 'locales')}
+        for stage in ('builder', 'runtime'):
+            for missing in fixed:
+                incomplete = {name: version for name, version in fixed.items() if name != missing}
+                with self.subTest(stage=stage, missing=missing):
+                    with self.assertRaisesRegex(ValueError, f'{stage} is missing.*{missing}'):
+                        POLICY.validate_glibc_inventory(incomplete, stage)
+            for name in (*fixed, 'libc6-dev'):
+                for version in ('2.35-0ubuntu3.18', '2.35-0ubuntu3.19~rc1'):
+                    with self.subTest(stage=stage, package=name, version=version):
+                        with self.assertRaisesRegex(ValueError, f'{stage} {name} has revision'):
+                            POLICY.validate_glibc_inventory({**fixed, name: version}, stage)
 
     def test_duplicate_keys_or_truncated_json_fail(self):
         import tempfile
@@ -568,7 +606,7 @@ class BuilderPublisherIdentityTest(unittest.TestCase):
             (self.root / name).write_text('0')
         (self.root / 'source-sha.txt').write_text('a' * 40)
         with patch.object(POLICY.subprocess, 'check_output', return_value='a' * 40), \
-                patch.object(POLICY, 'dpkg_inventory', return_value={}), \
+                patch.object(POLICY, 'dpkg_inventory', return_value=({}, {})), \
                 patch.object(POLICY, 'validate_image', side_effect=RuntimeError('package boundary')) as validate, \
                 self.assertRaisesRegex(RuntimeError, 'package boundary'):
             POLICY.evaluate(self.root)

@@ -12,8 +12,8 @@ DOCKERFILE = Path("Dockerfile")
 EXPECTED_ARCHIVE = "apache-maven-3.10.1-bin.zip"
 EXPECTED_SHA256 = "9c1ef9174ef250a5009ed0dec97cbe8699acf7479add4e62bf7b0ea791c0adb5"
 SHA256 = re.compile(r"^[0-9a-fA-F]{64}$")
-BUILDER_UNZIP_INSTALL = """RUN apt-get update \\
-    && apt-get install --no-install-recommends -y unzip libssl3 \\
+BUILDER_UNZIP_INSTALL = """RUN apt-get -o APT::Update::Error-Mode=any update \\
+    && apt-get install --no-install-recommends --no-remove -y unzip libssl3 libc-bin libc6 locales \\
     && rm -rf /var/lib/apt/lists/*"""
 
 

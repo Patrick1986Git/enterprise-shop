@@ -741,6 +741,21 @@ Spring Boot 4.1.0 dependency management supplied pgJDBC 42.7.11 through its `pos
 
 Protected-master CI run #1075 found HIGH `CVE-2026-84782` in `libssl3` and `openssl` version `3.0.2-0ubuntu1.29`, inherited from the current `eclipse-temurin:21-jre-jammy` runtime image. Ubuntu Jammy security repositories provide fixed version `3.0.2-0ubuntu1.30`, so the runtime package-install layer explicitly includes `libssl3` and `openssl` alongside `curl`. This updates only the affected packages to the current maintained Jammy candidates during image rebuilds; it does not pin a version that would prevent later security updates or perform a broad operating-system upgrade.
 
+## Application glibc CVE-2026-136270 remediation
+
+CI run #1370 found HIGH CVE-2026-136270 in `libc-bin`, `libc6`, and `locales` at
+`2.35-0ubuntu3.18`. Both Java 21 Jammy bases and the prior master build contained
+these revisions. Canonical published the Jammy source fix at `2.35-0ubuntu3.19`.
+Both application stages request the three installed binaries in their existing
+authenticated APT transaction. The transaction uses current Jammy candidates and
+fails if the index refresh fails or APT needs to remove a package.
+
+The builder-security gate validates the reviewed APT commands and reads back
+installed binary versions and source package names from both images. It requires
+all three binaries and checks every installed binary from the `glibc` source against
+the fixed revision with `dpkg --compare-versions`. The existing Trivy and SBOM
+gates continue to inspect both images. [Ubuntu security notice USN-9730-1](https://ubuntu.com/security/notices/USN-9730-1)
+
 ## PostgreSQL c-ares CVE-2026-33630 remediation
 
 CI run #496 found HIGH `CVE-2026-33630` in `c-ares 1.34.5-r0`, inherited by the PostgreSQL 18 Alpine image. Because Alpine provided the fixed `1.34.6-r0` package, the PostgreSQL Dockerfile applies a targeted `apk upgrade --no-cache c-ares` to the final image. No policy exception was added; CI rebuilds and rescans the final image through the existing raw-report, SBOM, and blocking-policy workflow.
