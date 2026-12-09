@@ -14,6 +14,42 @@ SETUP_JAVA_SHA = "b843ebf9b913146b38da2eaa7aeddf76074ae1ad"
 PREVIOUS_SETUP_JAVA_SHA = "de7274f081f381c8f8158605e0321c36c376e2e6"
 
 
+class MavenSnapshotWorkflowPolicyTest(unittest.TestCase):
+    def setUp(self):
+        self.path = SCRIPT.parents[1] / ".github/workflows/maven-dependency-snapshot.yml"
+        self.workflow = self.path.read_text(encoding="utf-8")
+
+    def validate(self, contents):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / self.path.name
+            path.write_text(contents, encoding="utf-8")
+            return POLICY.validate_workflows(Path(directory))
+
+    def test_read_only_snapshot_workflow_passes(self):
+        self.assertEqual(self.validate(self.workflow), [])
+
+    def test_rejects_workflow_or_job_permission_expansion(self):
+        for contents in (
+            self.workflow.replace("contents: read", "contents: write"),
+            self.workflow.replace("contents: read", "contents: read\n  actions: write"),
+            self.workflow.replace("  collect:\n", "  collect:\n    permissions: write-all\n"),
+            self.workflow.replace("HEAD_REPOSITORY_ID:", "GH_TOKEN: ${{ github.token }}\n          HEAD_REPOSITORY_ID:"),
+        ):
+            with self.subTest(contents=contents):
+                self.assertTrue(any("only contents: read" in message for message in self.validate(contents)))
+
+    def test_rejects_privileged_events_and_wrong_source(self):
+        for change in (
+            self.workflow.replace("  pull_request:", "  pull_request_target:"),
+            self.workflow.replace("- master", "- topic", 1),
+            self.workflow.replace(POLICY.TRIVY_SOURCE_REF, "master"),
+            self.workflow.replace("persist-credentials: false", "persist-credentials: true"),
+            self.workflow.replace("maven-dependency-snapshot-attempt-${{ github.run_attempt }}", "snapshot"),
+        ):
+            with self.subTest(change=change):
+                self.assertTrue(any("Maven snapshot" in message for message in self.validate(change)))
+
+
 class CodeQLWorkflowPolicyTest(unittest.TestCase):
     def setUp(self):
         self.workflow = (SCRIPT.parents[1] / ".github/workflows/codeql.yml").read_text()

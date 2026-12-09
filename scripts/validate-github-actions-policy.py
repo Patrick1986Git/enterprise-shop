@@ -426,6 +426,35 @@ def validate_pages_workflow(contents, build):
     return errors
 
 
+def validate_maven_snapshot_workflow(contents):
+    errors = []
+    triggers = "on:\n  pull_request:\n    branches:\n      - master\n  push:\n    branches:\n      - master\n"
+    if not re.search(rf"(?m)^{re.escape(triggers)}\n*permissions:$", contents):
+        errors.append("Maven snapshot may run only for ordinary PRs to master and master pushes")
+    if (workflow_section(contents, 0, "permissions") != {"contents": "read"}
+            or len(re.findall(r"(?m)^\s*['\"]?permissions['\"]?\s*:", contents)) != 1
+            or "secrets." in contents or "github.token" in contents):
+        errors.append("Maven snapshot must have only contents: read and no credential inputs")
+    if workflow_section(contents, 0, "jobs") != {"collect": ""}:
+        errors.append("Maven snapshot must define only its read-only collector job")
+    steps = workflow_steps(contents.partition("\njobs:\n")[2])
+    if (len(steps) != 5
+            or steps[0][0].get("uses") != "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
+            or steps[0][1] != {"persist-credentials": "false", "ref": TRIVY_SOURCE_REF}
+            or steps[1][0].get("uses") != JAVA21_SETUP
+            or steps[1][1] != {"distribution": "temurin", "java-version": "21"}
+            or steps[2][0].get("run") != "python scripts/validate-maven-wrapper.py"
+            or steps[3][0].get("run") != "|"
+            or 'python scripts/maven_dependency_snapshot.py "$dir"' not in contents
+            or {k: v for k, v in steps[4][0].items() if k != "name"} != {
+                "id": "evidence", "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9", "with": ""}
+            or steps[4][1] != {"name": "maven-dependency-snapshot-attempt-${{ github.run_attempt }}",
+                               "path": "${{ runner.temp }}/maven-dependency-snapshot/",
+                               "if-no-files-found": "error", "retention-days": "14"}):
+        errors.append("Maven snapshot must use the exact checkout, Java 21, Wrapper check and attempt-scoped upload")
+    return errors
+
+
 def validate_workflows(workflows_dir, require_codeql=False):
     violations = []
     if require_codeql and not (workflows_dir / "codeql.yml").is_file():
@@ -450,6 +479,9 @@ def validate_workflows(workflows_dir, require_codeql=False):
                 )
         if path.name == "codeql.yml":
             violations.extend(validate_codeql_workflow(path))
+        if path.name == "maven-dependency-snapshot.yml":
+            contents = path.read_text(encoding="utf-8")
+            violations.extend(f"{path}: {error}" for error in validate_maven_snapshot_workflow(contents))
         if path.name == "ci.yml":
             contents = path.read_text(encoding="utf-8")
             if not re.search(r"(?m)^permissions:\s*$\n  contents: read\s*$", contents):
