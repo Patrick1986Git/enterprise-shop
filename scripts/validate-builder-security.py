@@ -22,6 +22,8 @@ REVIEWED_STAGES = [
     ('eclipse-temurin:21-jdk-jammy', 'builder'),
     ('eclipse-temurin:21-jre-jammy', 'runtime'),
 ]
+GLIBC_FIXED_VERSION = '2.35-0ubuntu3.19'
+GLIBC_PACKAGES = ('libc-bin', 'libc6', 'locales')
 
 
 def validate_stages(contents):
@@ -34,6 +36,24 @@ def validate_stages(contents):
             stages.append((match[1], match[2]))
     if stages != REVIEWED_STAGES:
         raise ValueError('Root Dockerfile stages require an explicit builder security policy review')
+
+    builder, runtime = re.split(r'(?im)^[ \t]*FROM\b', contents)[1:]
+    group_setup = (
+        ' && groupadd --system --gid 10001 app'
+        ' && useradd --system --uid 10001 --gid app --home-dir /app --shell /usr/sbin/nologin app'
+    )
+    for stage, body, packages, suffix in (
+        ('builder', builder, 'unzip libssl3', ''),
+        ('runtime', runtime, 'curl libssl3 openssl', group_setup),
+    ):
+        commands = (
+            'RUN apt-get -o APT::Update::Error-Mode=any update'
+            f' && apt-get install --no-install-recommends --no-remove -y {packages} {" ".join(GLIBC_PACKAGES)}'
+            ' && rm -rf /var/lib/apt/lists/*' + suffix
+        )
+        instructions = re.sub(r'[ \t]*\\\n[ \t]*', ' ', body).splitlines()
+        require(instructions.count(commands) == 1 and len(re.findall(r'\bapt-get\b', body)) == 2,
+                f'Unreviewed {stage} APT package installation')
 
 
 DIRECTORY = ROOT / '.tmp/container-security/builder'
@@ -187,17 +207,33 @@ def jdk_findings(vdr, version):
     return findings
 
 
-def dpkg_inventory(text):
+def dpkg_inventory(text, stage):
     packages = {}
+    glibc = {}
     for line in text.splitlines():
-        name, version, architecture, status = line.split('\t')
+        name, version, architecture, status, source = line.split('\t')
         if status != 'installed':
             continue
-        require(name and version and architecture in ('amd64', 'all') and name not in packages,
-                'Malformed/duplicate builder dpkg identity')
+        require(name and version and source and architecture in ('amd64', 'all') and name not in packages,
+                f'Malformed/duplicate {stage} dpkg identity')
         packages[name] = version
-    require(packages and 'unzip' in packages, 'Installed builder unzip evidence is missing')
-    return packages
+        if source == 'glibc':
+            glibc[name] = version
+    if stage == 'builder':
+        require('unzip' in packages, 'Installed builder unzip evidence is missing')
+    return packages, glibc
+
+
+def validate_glibc_inventory(packages, stage):
+    missing = sorted(set(GLIBC_PACKAGES) - packages.keys())
+    require(not missing, f'{stage} is missing installed glibc packages: {", ".join(missing)}')
+    for name, version in packages.items():
+        comparison = subprocess.run(
+            ['dpkg', '--compare-versions', version, 'ge', GLIBC_FIXED_VERSION],
+            capture_output=True, check=False,
+        )
+        require(comparison.returncode == 0 and not comparison.stderr,
+                f'{stage} {name} has revision {version}. Required Jammy revision is {GLIBC_FIXED_VERSION} or newer')
 
 
 def package_version(package):
@@ -328,7 +364,7 @@ def evaluate(directory):
     require(re.fullmatch(r'[0-9a-f]{40}', source) and source ==
             subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),
             'Missing/stale exact source identity')
-    packages = dpkg_inventory((directory / 'builder-dpkg.tsv').read_text())
+    packages, builder_glibc = dpkg_inventory((directory / 'builder-dpkg.tsv').read_text(), 'builder')
     result = validate_image(report, bom, packages, builder['Id'],
                             int((directory / 'scanner-exit-status.txt').read_text()),
                             int((directory / 'sbom-exit-status.txt').read_text()),
@@ -347,8 +383,10 @@ def evaluate(directory):
                    'runtime_java_version': java_version((directory / 'app-jdk-release.txt').read_text()),
                    'jdk_advisory_provenance': provenance, 'threshold': sorted(BLOCKING),
                    'exceptions': []})
-    runtime_packages = {line.split('\t')[0] for line in (directory / 'app-dpkg.tsv').read_text().splitlines()
-                        if line.endswith('\tinstalled')}
+    runtime_packages, runtime_glibc = dpkg_inventory((directory / 'app-dpkg.tsv').read_text(), 'runtime')
+    validate_glibc_inventory(builder_glibc, 'builder')
+    validate_glibc_inventory(runtime_glibc, 'runtime')
+    result['glibc_packages'] = {'builder': builder_glibc, 'runtime': runtime_glibc}
     result['builder_only_os_packages'] = sorted(packages.keys() - runtime_packages)
     builder_files = set((directory / 'builder-jdk-files.txt').read_text().splitlines())
     runtime_files = set((directory / 'app-jdk-files.txt').read_text().splitlines())
