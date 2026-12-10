@@ -426,6 +426,75 @@ def validate_pages_workflow(contents, build):
     return errors
 
 
+def validate_maven_snapshot_workflow(contents):
+    errors = []
+    if (workflow_section(contents, 0, "permissions") != {"contents": "read"}
+            or len(re.findall(r"(?m)^\s*['\"]?permissions['\"]?\s*:", contents)) != 1
+            or "secrets." in contents or "github.token" in contents):
+        errors.append("Maven snapshot must have only contents: read and no credential inputs")
+
+    header, _, body = contents.partition("\n    steps:\n")
+    reviewed_header = (
+        "name: Maven dependency snapshot\n\n"
+        "on:\n  pull_request:\n    branches:\n      - master\n  push:\n    branches:\n      - master\n\n"
+        "permissions:\n  contents: read\n\n"
+        "jobs:\n  collect:\n    if: github.repository == 'Patrick1986Git/enterprise-shop'\n"
+        "    runs-on: ubuntu-latest\n    timeout-minutes: 12\n    outputs:\n"
+        "      artifact-id: ${{ steps.evidence.outputs.artifact-id }}\n"
+        "      artifact-digest: ${{ steps.evidence.outputs.artifact-digest }}"
+    )
+    if header != reviewed_header:
+        errors.append("Maven snapshot must retain the reviewed triggers, job condition and artifact outputs")
+
+    expected_steps = [
+        ({"uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", "with": ""},
+         {"persist-credentials": "false", "ref": TRIVY_SOURCE_REF}),
+        ({"uses": JAVA21_SETUP, "with": ""}, {"distribution": "temurin", "java-version": "21"}),
+        ({"run": "python scripts/validate-maven-wrapper.py"}, {}),
+        ({"env": "", "run": "|"}, {}),
+        ({"id": "evidence", "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9", "with": ""},
+         {"name": "maven-dependency-snapshot-attempt-${{ github.run_attempt }}",
+          "path": "${{ runner.temp }}/maven-dependency-snapshot/",
+          "if-no-files-found": "error", "retention-days": "14"}),
+    ]
+    steps = workflow_steps(body)
+    if (not body.startswith("      - name: ") or any(not fields.get("name") for fields, _ in steps)
+            or [({k: v for k, v in fields.items() if k != "name"}, inputs) for fields, inputs in steps] != expected_steps):
+        return errors + ["Maven snapshot must use the reviewed checkout, Java 21, Wrapper check, collection and upload steps"]
+
+    blocks = re.split(r"(?m)^      - +", body)[1:]
+    collector_env = {"EXPECTED_HEAD": TRIVY_SOURCE_REF,
+                     "HEAD_REPOSITORY_ID": "${{ github.event.pull_request.head.repo.id || github.repository_id }}"}
+    if workflow_section(blocks[3], 8, "env") != collector_env:
+        errors.append("Maven snapshot collection requires the exact checkout SHA and head repository bindings")
+
+    blocks[3], _, command_block = blocks[3].partition("\n        run: |\n")
+    commands = (
+        "set -euo pipefail",
+        'dir="$RUNNER_TEMP/maven-dependency-snapshot"',
+        'mkdir "$dir"',
+        "./mvnw -B -ntp validate dependency:tree -Dverbose=true -DoutputType=text -Dtokens=standard \\",
+        '  -DoutputEncoding=UTF-8 -DappendOutput=false -DoutputFile="$dir/maven-tree.txt"',
+        "./mvnw -B -ntp dependency:tree -Dverbose=true -DoutputType=json \\",
+        '  -DoutputEncoding=UTF-8 -DappendOutput=false -DoutputFile="$dir/maven-tree.json"',
+        "./mvnw -B -ntp dependency:list -DincludeScope=test -Dmdep.outputScope=true \\",
+        "  -DoutputAbsoluteArtifactFilename=false -DoutputEncoding=UTF-8 -DappendOutput=false \\",
+        '  -DoutputFile="$dir/maven-list.txt"',
+        'python scripts/maven_dependency_snapshot.py "$dir"',
+    )
+    if command_block.rstrip("\n") != "\n".join(f"          {command}" for command in commands):
+        errors.append("Maven snapshot must run only the reviewed collection commands")
+
+    # Reject fields in YAML syntax outside the scalar reader's reviewed block style.
+    expected_lines = [1 + len(fields) + len(inputs) for fields, inputs in expected_steps]
+    expected_lines[3] += len(collector_env) - 1
+    for block, count in zip(blocks, expected_lines, strict=True):
+        if sum(bool(line.strip()) and not line.lstrip().startswith("#") for line in block.splitlines()) != count:
+            errors.append("Maven snapshot steps must contain only the reviewed fields")
+            break
+    return errors
+
+
 def validate_workflows(workflows_dir, require_codeql=False):
     violations = []
     if require_codeql and not (workflows_dir / "codeql.yml").is_file():
@@ -450,6 +519,9 @@ def validate_workflows(workflows_dir, require_codeql=False):
                 )
         if path.name == "codeql.yml":
             violations.extend(validate_codeql_workflow(path))
+        if path.name == "maven-dependency-snapshot.yml":
+            contents = path.read_text(encoding="utf-8")
+            violations.extend(f"{path}: {error}" for error in validate_maven_snapshot_workflow(contents))
         if path.name == "ci.yml":
             contents = path.read_text(encoding="utf-8")
             if not re.search(r"(?m)^permissions:\s*$\n  contents: read\s*$", contents):

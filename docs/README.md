@@ -39,6 +39,7 @@ Use the [testing strategy](./testing/strategy.md) for focused Maven and Python c
 
 ## Testing
 - [`testing/strategy.md`](./testing/strategy.md) — current test categories, tooling, and Maven Wrapper commands.
+- [`testing/maven-dependency-snapshots.md`](./testing/maven-dependency-snapshots.md) — read-only Maven graph collection, reconciliation, and proposed GitHub publication.
 
 ## Operations
 - [`operations/production-configuration.md`](./operations/production-configuration.md) — canonical, machine-checked production environment contract, ownership, defaults, and deployment handoff.
