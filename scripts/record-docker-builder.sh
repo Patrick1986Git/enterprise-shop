@@ -21,7 +21,7 @@ PY
   docker run --rm --platform linux/amd64 --entrypoint cat "${image}" /opt/java/openjdk/release > "${builder_evidence}/${stage}-jdk-release.txt"
   docker run --rm --platform linux/amd64 --entrypoint cat "${image}" /etc/os-release > "${builder_evidence}/${stage}-os-release.txt"
   docker run --rm --platform linux/amd64 --entrypoint dpkg-query "${image}" \
-    -W '-f=${Package}\t${Version}\t${Architecture}\t${db:Status-Status}\n' > "${builder_evidence}/${stage}-dpkg.tsv"
+    -W '-f=${Package}\t${Version}\t${Architecture}\t${db:Status-Status}\t${source:Package}\n' > "${builder_evidence}/${stage}-dpkg.tsv"
   docker run --rm --platform linux/amd64 --entrypoint sh "${image}" \
     -c 'find /opt/java/openjdk/bin /opt/java/openjdk/lib /opt/java/openjdk/jmods -type f 2>/dev/null || test ! -d /opt/java/openjdk/jmods' \
     > "${builder_evidence}/${stage}-jdk-files.txt"

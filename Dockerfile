@@ -3,8 +3,8 @@
 FROM eclipse-temurin:21-jdk-jammy AS builder
 WORKDIR /workspace
 
-RUN apt-get update \
-    && apt-get install --no-install-recommends -y unzip libssl3 \
+RUN apt-get -o APT::Update::Error-Mode=any update \
+    && apt-get install --no-install-recommends --no-remove -y unzip libssl3 libc-bin libc6 locales \
     && rm -rf /var/lib/apt/lists/*
 
 COPY .mvn/ .mvn/
@@ -23,8 +23,8 @@ LABEL org.opencontainers.image.title="Enterprise Shop" \
       org.opencontainers.image.source="https://github.com/Patrick1986Git/enterprise-shop" \
       org.opencontainers.image.licenses="UNLICENSED"
 
-RUN apt-get update \
-    && apt-get install --no-install-recommends -y curl libssl3 openssl \
+RUN apt-get -o APT::Update::Error-Mode=any update \
+    && apt-get install --no-install-recommends --no-remove -y curl libssl3 openssl libc-bin libc6 locales \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --system --gid 10001 app \
     && useradd --system --uid 10001 --gid app --home-dir /app --shell /usr/sbin/nologin app
