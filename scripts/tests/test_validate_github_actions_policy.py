@@ -49,6 +49,40 @@ class MavenSnapshotWorkflowPolicyTest(unittest.TestCase):
             with self.subTest(change=change):
                 self.assertTrue(any("Maven snapshot" in message for message in self.validate(change)))
 
+    def reject(self, before, after, diagnostic):
+        self.assertIn(before, self.workflow)
+        errors = self.validate(self.workflow.replace(before, after, 1))
+        self.assertTrue(any(diagnostic in message for message in errors), errors)
+
+    def test_rejects_altered_collection_commands(self):
+        command = '          mkdir "$dir"'
+        self.reject(command, command + "\n          printf '%s\\n' review-probe", "reviewed collection commands")
+        self.reject("-DincludeScope=test", "-DincludeScope=runtime", "reviewed collection commands")
+        self.reject("-DoutputType=json", "-DoutputType=text", "reviewed collection commands")
+
+    def test_rejects_changes_to_job_guard_and_provenance(self):
+        for before, after, diagnostic in (
+            ("github.repository == 'Patrick1986Git/enterprise-shop'", "false", "job condition"),
+            ("\njobs:", "\nenv:\n  REVIEW_SENTINEL: unexpected\njobs:", "job condition"),
+            ("artifact-id: ${{ steps.evidence.outputs.artifact-id }}", "artifact-id: 12345", "artifact outputs"),
+            ("artifact-digest: ${{ steps.evidence.outputs.artifact-digest }}",
+             "artifact-digest: ${{ steps.checkout.outputs.artifact-digest }}", "artifact outputs"),
+            ("EXPECTED_HEAD: " + POLICY.TRIVY_SOURCE_REF, "EXPECTED_HEAD: ${{ github.sha }}", "checkout SHA"),
+            ("HEAD_REPOSITORY_ID: ${{ github.event.pull_request.head.repo.id || github.repository_id }}",
+             "HEAD_REPOSITORY_ID: ${{ github.repository_id }}", "head repository"),
+        ):
+            with self.subTest(field=before):
+                self.reject(before, after, diagnostic)
+
+    def test_rejects_unreviewed_step_settings(self):
+        checkout = "        with:\n          persist-credentials"
+        self.reject(checkout, "        if: false\n" + checkout, "reviewed checkout")
+        collect = "      - name: Collect and reconcile Maven project dependencies\n"
+        self.reject(collect, collect + "        continue-on-error: true\n", "reviewed checkout")
+        self.reject(collect, collect + "        ? continue-on-error\n        : true\n", "only the reviewed fields")
+        self.reject("          retention-days: 14", "          retention-days: 14\n          overwrite: true",
+                    "collection and upload steps")
+
 
 class CodeQLWorkflowPolicyTest(unittest.TestCase):
     def setUp(self):

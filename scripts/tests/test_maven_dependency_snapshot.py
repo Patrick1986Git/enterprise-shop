@@ -33,6 +33,25 @@ LIST = b"""The following files have been resolved:
    sample:tests:jar:3.0:test
    sample:processor:jar:1.3:provided
 """
+
+
+def json_node(name, version, scope, *children, group="sample"):
+    value = {"groupId": group, "artifactId": name, "version": version, "scope": scope,
+             "type": "jar", "classifier": "", "optional": "false"}
+    if children:
+        value["children"] = list(children)
+    return value
+
+
+JSON_TREE = snapshot.json_bytes(json_node(
+    "enterprise-shop", "1.0-SNAPSHOT", "",
+    json_node("main", "1.0", "compile", json_node("shared", "2.0", "runtime"),
+              json_node("framework", "2.3", "compile")),
+    json_node("tests", "3.0", "test", json_node("shared", "1.4", "test")),
+    json_node("processor", "1.3", "provided", json_node("shared", "2.0", "provided")),
+    group="com.company",
+))
+MAVEN_FILES = {snapshot.TREE: TREE, snapshot.STRUCTURED_TREE: JSON_TREE, snapshot.LIST: LIST}
 SOURCE = {
     "repository": snapshot.REPOSITORY, "repository_id": snapshot.REPOSITORY_ID,
     "head_repository_id": snapshot.REPOSITORY_ID, "sha": HEAD, "ref": snapshot.MASTER,
@@ -43,15 +62,14 @@ SOURCE = {
 
 
 def bundle(source=SOURCE):
-    files = {snapshot.TREE: TREE, snapshot.LIST: LIST,
-             snapshot.SNAPSHOT: snapshot.json_bytes(snapshot.render_snapshot(TREE, LIST, source, SCANNED))}
+    files = MAVEN_FILES | {snapshot.SNAPSHOT: snapshot.json_bytes(snapshot.render_snapshot(MAVEN_FILES, source, SCANNED))}
     return files | {snapshot.PROVENANCE: snapshot.json_bytes(
         snapshot.bundle_receipt(files, source, MANIFEST_DIGEST, SCANNED))}
 
 
 class MavenSnapshotTest(unittest.TestCase):
     def test_selected_versions_edges_and_scopes(self):
-        resolved = snapshot.resolved_graph(TREE, LIST)
+        resolved = snapshot.resolved_graph(TREE, JSON_TREE, LIST)
         main, shared, tests, processor, framework = (
             f"pkg:maven/sample/{name}@{version}"
             for name, version in (("main", "1.0"), ("shared", "2.0"), ("tests", "3.0"),
@@ -68,14 +86,15 @@ class MavenSnapshotTest(unittest.TestCase):
         self.assertEqual(resolved[main]["relationship"], "direct")
         self.assertEqual(resolved[main]["scope"], "runtime")
         self.assertEqual(resolved[tests]["scope"], "development")
-        self.assertEqual(resolved[processor]["scope"], "development")
+        self.assertNotIn("scope", resolved[processor])
         self.assertEqual(resolved[processor]["metadata"], {"maven_scope": "provided"})
         self.assertNotIn("pkg:maven/sample/shared@1.4", resolved)
 
     def test_manifest_and_normalization(self):
         header, *rows = LIST.splitlines()
         reordered = b"\n".join([header] + list(reversed(rows))) + b"\n"
-        other = snapshot.render_snapshot(TREE.replace(b"\n", b"\r\n"), reordered, SOURCE, SCANNED)
+        evidence = MAVEN_FILES | {snapshot.TREE: TREE.replace(b"\n", b"\r\n"), snapshot.LIST: reordered}
+        other = snapshot.render_snapshot(evidence, SOURCE, SCANNED)
         self.assertEqual(bundle()[snapshot.SNAPSHOT], snapshot.json_bytes(other))
         self.assertEqual(other["manifests"]["pom.xml"]["file"], {"source_location": "pom.xml"})
         self.assertEqual(other["version"], 0)
@@ -97,7 +116,19 @@ class MavenSnapshotTest(unittest.TestCase):
             ("invalid PURL", TREE.replace(b"sample:framework:", b"sample:in/valid:"), LIST),
         ):
             with self.subTest(label=label), self.assertRaises(ValueError):
-                snapshot.resolved_graph(tree, listing)
+                snapshot.resolved_graph(tree, JSON_TREE, listing)
+
+    def test_rejects_truncation_that_keeps_every_resolved_identity(self):
+        truncated = TREE.rsplit(b"\n", 2)[0] + b"\n"
+        with self.assertRaisesRegex(ValueError, "occurrences or edges"):
+            snapshot.resolved_graph(truncated, JSON_TREE, LIST)
+
+    def test_rejects_json_tree_with_occurrence_moved_to_another_parent(self):
+        tree = json.loads(JSON_TREE)
+        first, second, _ = tree["children"]
+        second["children"].append(first["children"].pop())
+        with self.assertRaisesRegex(ValueError, "occurrences or edges"):
+            snapshot.resolved_graph(TREE, snapshot.json_bytes(tree), LIST)
 
     def test_rejects_payload_mismatch_even_if_digest_is_recomputed(self):
         for change in (
@@ -116,7 +147,7 @@ class MavenSnapshotTest(unittest.TestCase):
                 snapshot.validate_bundle(files)
 
     def test_rejects_missing_digest_manifest_and_duplicate_provenance_fields(self):
-        for name in (snapshot.TREE, snapshot.LIST, snapshot.PROVENANCE, snapshot.SNAPSHOT):
+        for name in (*snapshot.MAVEN_FILES, snapshot.PROVENANCE, snapshot.SNAPSHOT):
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, "Missing"):
                 files = bundle()
                 del files[name]
@@ -136,7 +167,7 @@ class MavenSnapshotTest(unittest.TestCase):
                           {"workflow_ref": f"{snapshot.REPOSITORY}/.github/workflows/ci.yml@{snapshot.MASTER}"},
                           {"head_repository_id": 42}):
             with self.subTest(overrides=overrides), self.assertRaises(ValueError):
-                snapshot.render_snapshot(TREE, LIST, SOURCE | overrides, SCANNED)
+                snapshot.render_snapshot(MAVEN_FILES, SOURCE | overrides, SCANNED)
 
 
 class PublicationQualificationTest(unittest.TestCase):

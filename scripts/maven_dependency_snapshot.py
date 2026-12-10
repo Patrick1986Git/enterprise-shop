@@ -21,15 +21,17 @@ MASTER = "refs/heads/master"
 WORKFLOW = ".github/workflows/maven-dependency-snapshot.yml"
 MANIFEST = "pom.xml"
 TREE = "maven-tree.txt"
+STRUCTURED_TREE = "maven-tree.json"
 LIST = "maven-list.txt"
 SNAPSHOT = "snapshot.json"
 PROVENANCE = "provenance.json"
-EVIDENCE_FILES = (TREE, LIST, SNAPSHOT)
+MAVEN_FILES = (TREE, STRUCTURED_TREE, LIST)
+EVIDENCE_FILES = (*MAVEN_FILES, SNAPSHOT)
 MAX_FILE_BYTES = 512 * 1024
 
-DETECTOR = {"name": "enterprise-shop-maven", "version": "1.0.0", "url": f"https://github.com/{REPOSITORY}"}
+DETECTOR = {"name": "enterprise-shop-maven", "version": "1.1.0", "url": f"https://github.com/{REPOSITORY}"}
 CORRELATOR = "enterprise-shop-maven-pom"
-SCOPES = {"compile": "runtime", "runtime": "runtime", "provided": "development", "test": "development"}
+SCOPES = {"compile": "runtime", "runtime": "runtime", "provided": None, "test": "development"}
 SHA = re.compile(r"[0-9a-f]{40}")
 DIGEST = re.compile(r"[0-9a-f]{64}")
 PART = r"[A-Za-z0-9][A-Za-z0-9_.-]*"
@@ -41,6 +43,8 @@ TREE_NOTE = re.compile(r"(?:version managed from|scope managed from|scope not up
 PR_REF = re.compile(r"refs/pull/([1-9][0-9]*)/head")
 SOURCE_FIELDS = {"repository", "repository_id", "head_repository_id", "sha", "ref", "event",
                  "run_id", "run_attempt", "workflow_ref", "workflow_sha"}
+TREE_FIELDS = {"groupId", "artifactId", "type", "version", "scope", "classifier", "optional"}
+RECEIPT_VERSION = 2
 
 
 def require(condition, message):
@@ -115,12 +119,33 @@ def tree_record(value):
     return coordinate(row[1]), reasons[0] if omitted else None
 
 
-def resolved_graph(tree, listing):
+def structured_positions(contents, root):
+    """Read Maven's verbose JSON occurrences, including entries text marks as omitted."""
+    pending = [(-1, read_json(contents))]
+    positions = []
+    while pending:
+        depth, node = pending.pop()
+        require(isinstance(node, dict) and TREE_FIELDS <= node.keys() <= TREE_FIELDS | {"children"}
+                and all(isinstance(node[key], str) for key in TREE_FIELDS)
+                and node["classifier"] == "" and node["optional"] in {"true", "false"},
+                "Unrecognized record in Maven JSON tree")
+        artifact = ":".join(node[key] for key in ("groupId", "artifactId", "type", "version"))
+        children = node.get("children", [])
+        require(isinstance(children, list), "Malformed children in Maven JSON tree")
+        if depth == -1:
+            require(artifact == root and node["scope"] == "", "Maven trees disagree on the manifest root")
+        else:
+            positions.append((depth, coordinate(f"{artifact}:{node['scope']}")))
+        pending.extend((depth + 1, child) for child in reversed(children))
+    return positions
+
+
+def resolved_graph(tree, structured_tree, listing):
     require(max(len(tree), len(listing)) <= MAX_FILE_BYTES, "Oversized Maven graph evidence")
     lines = tree.decode().splitlines()
     root = JAR.fullmatch(lines[0]) if lines else None
     require(root and root.groups()[:2] == ("com.company", "enterprise-shop"), "Wrong Maven project root")
-    records, ancestors = [], []
+    records, positions, ancestors = [], [], []
     for line in lines[1:]:
         branch = BRANCH.fullmatch(line)
         require(branch, "Malformed Maven tree branch")
@@ -135,9 +160,12 @@ def resolved_graph(tree, listing):
         record, reason = tree_record(branch[3])
         parent = ancestors[-1][1] if ancestors else None
         require(not ancestors or ancestors[-1][2] is None, "Omitted Maven node has children")
+        positions.append((depth, record))
         records.append((parent, record, reason))
         ancestors.append((branch[2] == "+- ", record[0], reason))
     require(records and not any(item[0] for item in ancestors), "Empty or truncated Maven dependency tree")
+    require(positions == structured_positions(structured_tree, lines[0]),
+            "Maven text and JSON trees disagree on dependency occurrences or edges")
 
     selected, direct, edges = {}, set(), {}
     for parent, (key, version, scope), reason in records:
@@ -164,13 +192,19 @@ def resolved_graph(tree, listing):
     TopologicalSorter(edges).prepare()
 
     urls = {key: f"{key}@{version}" for key, (version, _) in selected.items()}
-    return {urls[key]: {
-        "package_url": urls[key],
-        "relationship": "direct" if key in direct else "indirect",
-        "scope": SCOPES[scope],
-        "metadata": {"maven_scope": scope},
-        "dependencies": sorted(urls[child] for child in edges.get(key, ())),
-    } for key, (_, scope) in sorted(selected.items())}
+    resolved = {}
+    for key, (_, scope) in sorted(selected.items()):
+        node = {
+            "package_url": urls[key],
+            "relationship": "direct" if key in direct else "indirect",
+            "metadata": {"maven_scope": scope},
+            "dependencies": sorted(urls[child] for child in edges.get(key, ())),
+        }
+        # A provided library can still ship on the executable JAR's classpath.
+        if SCOPES[scope] is not None:
+            node["scope"] = SCOPES[scope]
+        resolved[urls[key]] = node
+    return resolved
 
 
 def validate_source(source):
@@ -197,7 +231,7 @@ def validate_source(source):
     require(source["workflow_ref"] == f"{REPOSITORY}/{WORKFLOW}@{workflow_ref}", "Wrong producer workflow ref")
 
 
-def render_snapshot(tree, listing, source, scanned):
+def render_snapshot(files, source, scanned):
     validate_source(source)
     timestamp(scanned)
     run, attempt = source["run_id"], source["run_attempt"]
@@ -208,13 +242,13 @@ def render_snapshot(tree, listing, source, scanned):
         "version": 0, "sha": source["sha"], "ref": source["ref"],
         "detector": DETECTOR, "job": job, "scanned": scanned,
         "manifests": {MANIFEST: {"name": MANIFEST, "file": {"source_location": MANIFEST},
-                                 "resolved": resolved_graph(tree, listing)}},
+                                 "resolved": resolved_graph(files[TREE], files[STRUCTURED_TREE], files[LIST])}},
     }
 
 
 def bundle_receipt(files, source, manifest_digest, scanned):
     return {
-        "version": 1, "source": source, "manifest_sha256": manifest_digest, "scanned": scanned,
+        "version": RECEIPT_VERSION, "source": source, "manifest_sha256": manifest_digest, "scanned": scanned,
         "files_sha256": {name: digest(files[name]) for name in EVIDENCE_FILES},
     }
 
@@ -226,11 +260,11 @@ def validate_bundle(files):
     receipt = read_json(files[PROVENANCE])
     require(isinstance(receipt, dict) and
             receipt.keys() == {"version", "source", "manifest_sha256", "scanned", "files_sha256"}
-            and type(receipt["version"]) is int and receipt["version"] == 1
+            and type(receipt["version"]) is int and receipt["version"] == RECEIPT_VERSION
             and matches(DIGEST, receipt["manifest_sha256"]), "Invalid snapshot provenance receipt")
     require(receipt == bundle_receipt(files, receipt["source"], receipt["manifest_sha256"], receipt["scanned"]),
             "Snapshot evidence digest mismatch")
-    expected = render_snapshot(files[TREE], files[LIST], receipt["source"], receipt["scanned"])
+    expected = render_snapshot(files, receipt["source"], receipt["scanned"])
     require(files[SNAPSHOT] == json_bytes(expected), "Snapshot schema or contents disagree with Maven evidence")
     return receipt
 
@@ -274,13 +308,13 @@ def read_evidence(path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("directory", type=Path, help="directory containing the fresh Maven tree and resolved list")
+    parser.add_argument("directory", type=Path, help="directory containing the fresh Maven trees and resolved list")
     args = parser.parse_args()
     try:
         source = checkout_source(os.environ)
-        files = {name: read_evidence(args.directory / name) for name in (TREE, LIST)}
+        files = {name: read_evidence(args.directory / name) for name in MAVEN_FILES}
         scanned = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
-        snapshot = render_snapshot(files[TREE], files[LIST], source, scanned)
+        snapshot = render_snapshot(files, source, scanned)
         files[SNAPSHOT] = json_bytes(snapshot)
         files[PROVENANCE] = json_bytes(bundle_receipt(files, source, digest((ROOT / MANIFEST).read_bytes()), scanned))
         for name in (SNAPSHOT, PROVENANCE):
@@ -291,7 +325,7 @@ def main():
               f"{sum(len(node['dependencies']) for node in resolved.values())} edges")
         print("Relationships:", dict(sorted(Counter(node["relationship"] for node in resolved.values()).items())))
         print("Maven scopes:", dict(sorted(Counter(node["metadata"]["maven_scope"] for node in resolved.values()).items())))
-    except (OSError, KeyError, ValueError, subprocess.SubprocessError) as error:
+    except (OSError, KeyError, ValueError, RecursionError, subprocess.SubprocessError) as error:
         print(f"Maven dependency snapshot rejected: {error}", file=sys.stderr)
         return 1
     return 0

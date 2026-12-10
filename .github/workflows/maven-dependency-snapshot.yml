@@ -45,6 +45,8 @@ jobs:
           mkdir "$dir"
           ./mvnw -B -ntp validate dependency:tree -Dverbose=true -DoutputType=text -Dtokens=standard \
             -DoutputEncoding=UTF-8 -DappendOutput=false -DoutputFile="$dir/maven-tree.txt"
+          ./mvnw -B -ntp dependency:tree -Dverbose=true -DoutputType=json \
+            -DoutputEncoding=UTF-8 -DappendOutput=false -DoutputFile="$dir/maven-tree.json"
           ./mvnw -B -ntp dependency:list -DincludeScope=test -Dmdep.outputScope=true \
             -DoutputAbsoluteArtifactFilename=false -DoutputEncoding=UTF-8 -DappendOutput=false \
             -DoutputFile="$dir/maven-list.txt"
