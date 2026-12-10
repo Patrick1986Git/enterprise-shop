@@ -16,6 +16,7 @@ import maven_snapshot_publication as publication
 
 HEAD = "a" * 40
 SCANNED = "2026-12-09T12:01:00Z"
+CHECKED_AT = snapshot.timestamp("2026-12-09T12:02:01Z")
 MANIFEST_DIGEST = "b" * 64
 TREE = b"""com.company:enterprise-shop:jar:1.0-SNAPSHOT
 +- sample:main:jar:1.0:compile (version managed from 0.9)
@@ -175,12 +176,14 @@ class PublicationQualificationTest(unittest.TestCase):
         repository = {"id": snapshot.REPOSITORY_ID, "full_name": snapshot.REPOSITORY}
         self.master = {"name": "master", "protected": True, "commit": {"sha": HEAD}}
         self.run = {"id": 300, "run_attempt": 2, "event": "push", "workflow_id": 400, "path": snapshot.WORKFLOW,
+                    "jobs_url": f"{publication.REPOSITORY_API}/actions/runs/300/jobs",
                     "head_sha": HEAD, "head_branch": "master", "repository": repository, "head_repository": repository}
-        self.producer = {"id": 500, "run_id": 300, "run_attempt": 2, "name": "collect", "head_sha": HEAD,
+        self.producer = {"id": 500, "run_id": 300, "run_attempt": 2, "name": "collect",
+                         "head_sha": HEAD, "head_branch": "master",
                          "status": "completed", "conclusion": "success", "started_at": "2026-12-09T12:00:00Z",
                          "completed_at": "2026-12-09T12:02:00Z"}
         self.artifact = {"id": 600, "name": "maven-dependency-snapshot-attempt-2", "expired": False,
-                         "created_at": "2026-12-09T12:01:23Z",
+                         "created_at": "2026-12-09T12:01:23Z", "expires_at": "2026-12-23T12:01:22Z",
                          "workflow_run": {"id": 300, "head_sha": HEAD, "head_branch": "master",
                                           "repository_id": snapshot.REPOSITORY_ID,
                                           "head_repository_id": snapshot.REPOSITORY_ID}}
@@ -198,11 +201,12 @@ class PublicationQualificationTest(unittest.TestCase):
         self.contents = target.getvalue()
         digest = "sha256:" + snapshot.digest(self.contents)
         self.artifact.update(size_in_bytes=len(self.contents), digest=digest)
-        self.handoff = publication.Handoff(400, 300, 2, HEAD, 600, digest, MANIFEST_DIGEST)
+        self.handoff = publication.Handoff(workflow_id=400, run_id=300, run_attempt=2, job_id=500, sha=HEAD,
+                                           artifact_id=600, artifact_digest=digest, manifest_sha256=MANIFEST_DIGEST)
 
     def submit(self):
         return publication.qualify_submission(self.transport, self.refresh, self.handoff, self.run,
-                                              self.producer, self.artifact, self.contents, self.master)
+                                              self.producer, self.artifact, self.contents, self.master, now=CHECKED_AT)
 
     def test_exact_contract_with_one_mock_post(self):
         self.assertEqual(self.submit(), 700)
@@ -217,6 +221,7 @@ class PublicationQualificationTest(unittest.TestCase):
     def test_rejects_fork_pr_branch_workflow_and_superseded_attempt(self):
         expected = copy.deepcopy(self.run)
         for overrides in ({"head_repository": {"id": 99, "full_name": "fork/enterprise-shop"}},
+                          {"repository": {"id": 99, "full_name": "other/enterprise-shop"}},
                           {"event": "pull_request"}, {"head_branch": "topic"}, {"workflow_id": 401},
                           {"path": ".github/workflows/ci.yml"}, {"run_attempt": 3}, {"id": 301},
                           {"head_sha": "c" * 40}):
@@ -225,9 +230,16 @@ class PublicationQualificationTest(unittest.TestCase):
                 self.submit()
         self.transport.assert_not_called()
 
+    def test_requires_latest_run_endpoint_even_if_attempt_id_matches(self):
+        self.run["jobs_url"] = f"{publication.REPOSITORY_API}/actions/runs/300/attempts/2/jobs"
+        with self.assertRaisesRegex(ValueError, "producer run"):
+            self.submit()
+        self.transport.assert_not_called()
+
     def test_rejects_wrong_collector_job_or_substituted_artifact(self):
         producer, artifact = self.producer.copy(), self.artifact.copy()
-        for changes in ({"conclusion": "failure"}, {"run_attempt": 1}, {"name": "other"}):
+        for changes in ({"id": 501}, {"conclusion": "failure"}, {"run_attempt": 1}, {"name": "other"},
+                        {"head_branch": "topic"}):
             with self.subTest(changes=changes), self.assertRaisesRegex(ValueError, "collector job"):
                 self.producer = producer | changes
                 self.submit()
@@ -241,6 +253,16 @@ class PublicationQualificationTest(unittest.TestCase):
         self.artifact = artifact
         self.contents = b"x" + self.contents[1:]
         with self.assertRaisesRegex(ValueError, "ZIP SHA-256"):
+            self.submit()
+        self.transport.assert_not_called()
+
+    def test_rejects_expired_or_missing_expiry_even_if_flag_is_false(self):
+        for expires_at in ("2026-12-09T12:02:00Z", "2026-12-09T12:02:01Z"):
+            with self.subTest(expires_at=expires_at), self.assertRaisesRegex(ValueError, "validity window"):
+                self.artifact["expires_at"] = expires_at
+                self.submit()
+        del self.artifact["expires_at"]
+        with self.assertRaisesRegex(ValueError, "exact UTC timestamp"):
             self.submit()
         self.transport.assert_not_called()
 

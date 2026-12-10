@@ -1,6 +1,7 @@
 """Publication qualification contract. This module has no live transport or entry point."""
 
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from io import BytesIO
 import re
 from zipfile import BadZipFile, ZipFile
@@ -11,7 +12,8 @@ from maven_dependency_snapshot import (
 )
 
 
-API_URL = f"https://api.github.com/repos/{REPOSITORY}/dependency-graph/snapshots"
+REPOSITORY_API = f"https://api.github.com/repos/{REPOSITORY}"
+API_URL = f"{REPOSITORY_API}/dependency-graph/snapshots"
 API_VERSION = "2026-03-10"
 ARCHIVE_DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 MAX_ARCHIVE_BYTES = 2 * 1024 * 1024
@@ -21,11 +23,12 @@ POST_TIMEOUT_SECONDS = 15
 
 @dataclass(frozen=True)
 class Handoff:
-    """Expected identity from the approved workflow and the same-run producer outputs."""
+    """Expected identity from the approved workflow, attempt job, and upload outputs."""
 
     workflow_id: int
     run_id: int
     run_attempt: int
+    job_id: int
     sha: str
     artifact_id: int
     artifact_digest: str
@@ -56,22 +59,25 @@ def archive_files(contents):
         raise ValueError("Invalid snapshot ZIP") from error
 
 
-def qualify(handoff, run, producer, artifact, contents, master):
+def qualify(handoff, run, producer, artifact, contents, master, *, now=None):
     require(all(positive_int(number) for number in
-                (handoff.workflow_id, handoff.run_id, handoff.run_attempt, handoff.artifact_id))
+                (handoff.workflow_id, handoff.run_id, handoff.run_attempt, handoff.job_id, handoff.artifact_id))
             and matches(SHA, handoff.sha) and matches(ARCHIVE_DIGEST, handoff.artifact_digest),
             "Missing authoritative producer handoff")
     check_master(master, handoff.sha)
+    # The latest run and historical attempt share a run id and url. Their jobs_url values differ.
+    jobs_url = f"{REPOSITORY_API}/actions/runs/{handoff.run_id}/jobs"
     require(has_fields(run, {"id": handoff.run_id, "run_attempt": handoff.run_attempt,
-                             "workflow_id": handoff.workflow_id, "path": WORKFLOW,
+                             "workflow_id": handoff.workflow_id, "path": WORKFLOW, "jobs_url": jobs_url,
                              "event": "push", "head_sha": handoff.sha, "head_branch": "master"})
             and has_fields(run.get("repository"), {"id": REPOSITORY_ID, "full_name": REPOSITORY})
             and has_fields(run.get("head_repository"), {"id": REPOSITORY_ID, "full_name": REPOSITORY}),
             "Wrong or superseded protected-master producer run")
-    require(has_fields(producer, {"run_id": handoff.run_id, "run_attempt": handoff.run_attempt,
-                                  "head_sha": handoff.sha, "name": "collect",
-                                  "status": "completed", "conclusion": "success"})
-            and positive_int(producer.get("id")), "No successful collector job in the authorized attempt")
+    require(has_fields(producer, {"id": handoff.job_id, "run_id": handoff.run_id,
+                                  "run_attempt": handoff.run_attempt, "name": "collect",
+                                  "head_sha": handoff.sha, "head_branch": "master",
+                                  "status": "completed", "conclusion": "success"}),
+            "No successful collector job in the authorized attempt")
     require(type(contents) is bytes and 0 < len(contents) <= MAX_ARCHIVE_BYTES, "Invalid snapshot ZIP size")
     require(has_fields(artifact, {"id": handoff.artifact_id, "expired": False,
                                   "name": f"maven-dependency-snapshot-attempt-{handoff.run_attempt}",
@@ -80,9 +86,13 @@ def qualify(handoff, run, producer, artifact, contents, master):
                            {"id": handoff.run_id, "head_sha": handoff.sha, "head_branch": "master",
                             "repository_id": REPOSITORY_ID, "head_repository_id": REPOSITORY_ID}),
             "Snapshot artifact does not match the authorized producer handoff")
+    created = timestamp(artifact.get("created_at"))
+    expires = timestamp(artifact.get("expires_at"))
+    checked_at = datetime.now(timezone.utc) if now is None else now
+    require(created <= checked_at < expires, "Snapshot artifact is outside its validity window")
     require(digest(contents) == handoff.artifact_digest.removeprefix("sha256:"), "Snapshot ZIP SHA-256 mismatch")
-    require(timestamp(producer.get("started_at")) <= timestamp(artifact.get("created_at"))
-            <= timestamp(producer.get("completed_at")), "Artifact creation does not belong to the successful attempt")
+    require(timestamp(producer.get("started_at")) <= created <= timestamp(producer.get("completed_at")),
+            "Artifact creation does not belong to the successful attempt")
     files = archive_files(contents)
     receipt = validate_bundle(files)
     source = {"repository": REPOSITORY, "repository_id": REPOSITORY_ID, "head_repository_id": REPOSITORY_ID,
@@ -90,7 +100,7 @@ def qualify(handoff, run, producer, artifact, contents, master):
               "run_attempt": handoff.run_attempt, "workflow_ref": f"{REPOSITORY}/{WORKFLOW}@{MASTER}",
               "workflow_sha": handoff.sha}
     require(receipt["source"] == source and receipt["manifest_sha256"] == handoff.manifest_sha256
-            and timestamp(producer["started_at"]) <= timestamp(receipt["scanned"]) <= timestamp(artifact["created_at"]),
+            and timestamp(producer["started_at"]) <= timestamp(receipt["scanned"]) <= created,
             "Snapshot provenance does not match the trusted checkout or attempt")
     return files[SNAPSHOT]
 
@@ -115,9 +125,9 @@ def validate_response(url, status, content_type, body):
     return response["id"]
 
 
-def qualify_submission(transport, read_master, handoff, run, producer, artifact, contents, master):
+def qualify_submission(transport, read_master, handoff, run, producer, artifact, contents, master, *, now=None):
     """Exercise one authenticated request contract with an injected, bounded transport."""
-    snapshot = qualify(handoff, run, producer, artifact, contents, master)
+    snapshot = qualify(handoff, run, producer, artifact, contents, master, now=now)
     check_master(read_master(), handoff.sha)
     headers = {"Accept": "application/vnd.github+json", "Content-Type": "application/json",
                "X-GitHub-Api-Version": API_VERSION}
