@@ -214,23 +214,25 @@ No patched official stable Trivy image was available on October 10, 2026. The la
 | CVE-2026-97031 | stdlib v1.27.1 | 1.27.2 | [GO-2026-6607](https://pkg.go.dev/vuln/GO-2026-6607) |
 | CVE-2026-111943 | stdlib v1.27.1 | 1.26.10 / 1.27.3 | [GO-2026-6809](https://pkg.go.dev/vuln/GO-2026-6809) |
 
-The [reviewed scanner contract](../../.github/security/trivy/candidate.json) selects upstream v0.75.0 source commit `591e9799316a602e703f0b484f6c6d7b234ec8f3`, archive SHA-256 `4a5bb1c16ccc55368843eb95ee9a25519a0bfef26609a8b4295f2060af43077e`. The [dependency patch](../../.github/security/trivy/x-net.patch) selects x/net v0.62.0, the authoritative fix for GO-2026-6860 and GO-2026-6866. Its selected requirements raise x/crypto to v0.58.0, x/sys to v0.49.0, x/term to v0.47.0 and x/text to v0.43.0; x/text selects x/tools v0.51.0 and x/sync v0.24.0, and x/tools selects x/telemetry `v0.0.0-20260924152758-ed294f943157`. The full selected graph remains 992 modules. Fresh official Trivy data independently identifies HIGH CVE-2026-116587 in the existing go-jose v4.1.5, so the patch also selects the upstream fixed v4.1.6. That release caps parsed RSA moduli at 4096 bits and rejects private JWK parameters in JOSE headers; no limit override is supplied. Only `go.mod` and `go.sum` differ from the original Trivy source. Source extraction, the two changed manifests, every source byte, embedded module checksums and the complete compiled package graph are verified. `GOSUMDB=sum.golang.org`, HTTPS proxy.golang.org, `-mod=readonly` and `GOTOOLCHAIN=local` remain enabled.
+The [reviewed scanner contract](../../.github/security/trivy/candidate.json) selects upstream v0.75.0 source commit `591e9799316a602e703f0b484f6c6d7b234ec8f3`, archive SHA-256 `4a5bb1c16ccc55368843eb95ee9a25519a0bfef26609a8b4295f2060af43077e`. The [dependency patch](../../.github/security/trivy/x-net.patch) selects x/net v0.64.0 for GO-2026-7051 and GO-2026-7052. The v0.77.0 upstream Linux/amd64 release embeds x/net v0.62.0 and Go 1.27.4, both within affected ranges. [GO-2026-7051](https://vuln.go.dev/ID/GO-2026-7051.json) · [GO-2026-7052](https://vuln.go.dev/ID/GO-2026-7052.json) · [Trivy v0.77.0](https://github.com/aquasecurity/trivy/releases/tag/v0.77.0)
 
-`build-trivy-candidate.py` uses the Go 1.27.5 Alpine 3.25 index `sha256:0b07b382df676c9676f48b3a675e0bf1b7fdd9b99d359351f2358fe9244d6eeb`, checks its amd64 manifest and image configuration, and compares the actual go, gofmt, compile and link bytes with the independently downloaded official Go 1.27.5 SDK archive. The measured graph has 991 selected dependencies plus the root, 378 embedded dependencies, 3,149 compiled packages and 203,701 compiled functions. Two builds use separate initially empty module and compiler caches, read-only source and rootfs, nonroot UID, dropped capabilities, no socket/secrets and resource limits. Both must produce binary SHA-256 `75dc9ec0ff7a052017b21d71dfc1603f326dbff7d140f06230d732a16ee69680`.
+The resolved 992-module graph selects x/crypto v0.60.0, x/sys v0.50.0, x/term v0.48.0 and x/text v0.44.0 through x/net. The new x/text and x/tools requirements select x/mod v0.42.0, x/sync v0.25.0, x/tools v0.52.0 and x/telemetry `v0.0.0-20261009151841-97e8ea77aa2a`. The reviewed patch also selects go-jose v4.1.6 for CVE-2026-116587, containerd/v2 v2.4.2 for CVE-2026-95839 and klauspost/compress v1.20.2 for CVE-2026-116591. The patch changes only `go.mod` and `go.sum`. Source extraction, both manifests, every source byte, embedded module checksums and the complete compiled package graph are verified. The build uses `GOSUMDB=sum.golang.org`, HTTPS proxy.golang.org, `-mod=readonly` and `GOTOOLCHAIN=local`.
 
-Canonical scratch packaging contains that binary, the builder's CA bundle, unchanged upstream report templates and an empty mode-1777 temporary directory. The selected reference is `local/enterprise-shop-trivy:sha256-cff1338ff1c06a97abe8983646af964951641e3e353104121d8f9ba9732c9c02`. Its suffix is the image **configuration** digest, not a published registry manifest. The exact layer and archive hashes, configuration and filesystem census are mandatory. No private image is published.
+`build-trivy-candidate.py` uses the Go 1.27.5 Alpine 3.25 index `sha256:0b07b382df676c9676f48b3a675e0bf1b7fdd9b99d359351f2358fe9244d6eeb`, checks its amd64 manifest and image configuration, and compares the actual go, gofmt, compile and link bytes with the independently downloaded official Go 1.27.5 SDK archive. The measured graph has 991 selected dependencies plus the root, 378 embedded dependencies, 3,149 compiled packages and 203,724 compiled functions. Two builds use separate initially empty module and compiler caches, read-only source and rootfs, nonroot UID, dropped capabilities, no socket/secrets and resource limits. Both must produce binary SHA-256 `93c2b133fdd98d74614b055b4200f1d0fd3120d9642fe58cb1a29bb5acc32679`.
+
+Canonical scratch packaging contains that binary, the builder's CA bundle, unchanged upstream report templates and an empty mode-1777 temporary directory. The selected reference is `local/enterprise-shop-trivy:sha256-8c27121a1573764e7a6c7812e650f1ffe911cbef2f8dea68c5fa05263cf55af7`. Its suffix is the image **configuration** digest, not a published registry manifest. The exact layer and archive hashes, configuration and filesystem census are mandatory. No private image is published.
 
 The 8 December 2026 auxiliary builder update moved Go 1.26.12 and Go 1.27.5 to Alpine 3.25. Both pinned amd64 images contain BusyBox, busybox-binsh and ssl_client at `1.38.0-r9` and libcrypto3 and libssl3 at `3.5.10-r0`. These revisions meet Alpine 3.25 fixes for CVE-2026-140044, CVE-2026-124709 and CVE-2026-107494. [Alpine 3.25 security database](https://secdb.alpinelinux.org/v3.25/main.json)
 
-The new Trivy identities were measured in a dedicated GitHub-hosted run. The existing reviewed-contract check rejected the new executable and the job uploaded diagnostic-only evidence. The production workflow requires successful exact-HEAD collection and compatibility verification. [Hosted diagnostic run](https://github.com/Patrick1986Git/enterprise-shop/actions/runs/48147143673)
+The December 8 Trivy compiler and image identities were measured in a dedicated GitHub-hosted run. The existing reviewed-contract check rejected the new executable and the job uploaded diagnostic-only evidence. The production workflow requires successful exact-HEAD collection and compatibility verification. [Hosted diagnostic run](https://github.com/Patrick1986Git/enterprise-shop/actions/runs/48147143673)
 
 The replacement integrity method is `verified-upstream-source-reproducible-build-and-independent-govulncheck`. Runner-provided gh verifies Aqua's original archive attestation, constrained to repository, v0.75.0 source ref, exact source commit, signer workflow and archive subject. The original image binary must match its published archive. The runner token authenticates the GitHub API release metadata request and is available to gh on the host. The archive download and tool containers are credential-free. The rebuilt binary gets its own qualifications through reviewed source, compiler and checksum identities, repeated actual bytes, the current-HEAD hosted build and independent analysis.
 
-Pinned govulncheck v1.8.0 analyzes the exact production command source twice with independent caches and analyzes the rebuilt ELF against fresh official Go vulnerability data. Every embedded module must appear in each analyzer SBOM. The reviewed GO-2026-5932 OpenPGP notice remains visible in raw output. It is accepted only when its affected packages are absent from the complete compiled graph and its functions are absent from the independently decoded ELF/PCLN census. The analyzer falls back to module precision for stripped binaries and may name all known vulnerable symbols; those entries alone do not establish executable call paths. Complete source analysis and actual function readback remain mandatory. Legacy github.com/docker/docker is likewise absent from both the actual compiled graph and executable. A real callable finding, an affected compiled package, missing advisory body, unexpected notice, stale service evidence or incomplete readback fails. The independent analyzer's own checksum-pinned executable/build information are also retained.
+Pinned govulncheck v1.8.0 analyzes the exact production command source twice with independent caches and analyzes the rebuilt ELF against fresh official Go vulnerability data. Every embedded module must appear in each analyzer SBOM. The previous x/crypto v0.58.0 graph produced the reviewed GO-2026-5932 OpenPGP module notice. Its affected packages and symbols were absent from the complete compiled graph and the independent ELF/PCLN readback. The v0.60.0 graph is beyond the affected range for the parent module and both source analyses and the binary analysis reported zero findings. The separately named OpenPGP module is outside the selected graph. The current notice inventory is empty. Source analysis, function readback and the exclusion of legacy github.com/docker/docker code still apply. The independent analyzer's checksum-pinned executable and build information are retained. [GO-2026-5932](https://vuln.go.dev/ID/GO-2026-5932.json)
 
-The governed scanner still requires zero unaccepted HIGH/CRITICAL findings and exact raw/CycloneDX readback for all 380 Go module, root and stdlib PURLs. Its UNKNOWN crypto notice remains visible. Self-scan records explicitly deny independent integrity authority. No scanner CVE exceptions or applicability waivers are allowed. The two rebuilt candidates and both compiler images have separate governed entries.
+The governed scanner requires zero HIGH/CRITICAL findings and exact raw/CycloneDX readback for all 380 Go module, root and stdlib PURLs. Self-scan records explicitly deny independent integrity authority. No scanner CVE exceptions or applicability waivers are allowed. The two rebuilt candidates and their builders have separate governed entries.
 
-The read-only `trivy-candidate` CI job verifies upstream provenance, repeats the builds, performs independent analysis and exercises pinned BeanUtils vulnerable/patched/malformed fixtures, original and rebuilt rootfs, image scans, raw JSON, conversion, package/PURL readback and missing-database/severity failures. All comparison scans run offline without a Docker socket after an authoritative database refresh. The known vulnerable upstream scanner is an isolated comparison fixture with no repository scan authority. The container-security job also compares both scanners against exports of the actual application, PostgreSQL and Docker builder images. Package identities, all findings and configured failure statuses must agree. The original scanner rootfs must produce exactly the eight reviewed HIGH findings. The set includes CVE-2026-116587 and the two findings confirmed in CI #1301, CVE-2026-78661 in x/net v0.59.0 and CVE-2026-95839 in containerd/v2 v2.4.1. The patched candidate must produce zero HIGH or CRITICAL findings. Empty package reports cannot establish a clean scan. A build identity or binary-only advisory result cannot admit a candidate with incomplete source analysis. Final-head hosted verification must independently complete these checks and the resource diagnostics before acceptance.
+The read-only `trivy-candidate` CI job verifies upstream provenance, repeats the builds, performs independent analysis and exercises pinned BeanUtils vulnerable/patched/malformed fixtures, original and rebuilt rootfs, image scans, raw JSON, conversion, package/PURL readback and missing-database/severity failures. All comparison scans run offline without a Docker socket after an authoritative database refresh. The known vulnerable upstream scanner is an isolated comparison fixture with no repository scan authority. The container-security job also compares both scanners against exports of the actual application, PostgreSQL and Docker builder images. Package identities, all findings and configured failure statuses must agree. The original scanner rootfs must produce exactly the nine reviewed HIGH findings, including the newly observed CVE-2026-116591 in klauspost/compress v1.20.0. The patched candidate must produce zero HIGH or CRITICAL findings. Empty package reports cannot establish a clean scan. A build identity or binary-only advisory result cannot admit a candidate with incomplete source analysis. Final-head hosted verification must independently complete these checks and the resource diagnostics before acceptance. [CVE-2026-116591](https://github.com/advisories/GHSA-fpmh-frq8-7rj8)
 
 Both compatibility paths mount a new, exclusively created mode-0700 runner-owned
 `temporary` directory at `/tmp`, separate from read-only inputs, the fresh private
@@ -277,7 +279,7 @@ payload artifacts from one successful producer on the current checkout SHA into
 
 ```bash
 python scripts/load-trivy-candidate.py --producer-attempt "$producer_attempt"
-export TRIVY_IMAGE=local/enterprise-shop-trivy:sha256-cff1338ff1c06a97abe8983646af964951641e3e353104121d8f9ba9732c9c02
+export TRIVY_IMAGE=local/enterprise-shop-trivy:sha256-8c27121a1573764e7a6c7812e650f1ffe911cbef2f8dea68c5fa05263cf55af7
 ```
 
 An unavailable official dependency or advisory service blocks collection. Updating
@@ -436,6 +438,21 @@ events, and cleaned the exact container and accounting slice. Normal CI must
 generate its own terminal and compatibility records for the exact production
 HEAD. [Historical Trivy artifact](https://github.com/Patrick1986Git/enterprise-shop/actions/runs/45546055472/artifacts/14992246442)
 
+CI #1377 ran the previous x/net v0.62.0 build against the December 10 Go advisory
+database. The imported affected packages required govulncheck to wait for the
+whole-program call graph. The completed source process exited zero but peaked at
+10,737,426,432 B RAM and 1,028,165,632 B swap, and recorded 1,701 hard-limit
+events. The collector skipped the independent run after the first exceeded
+its budget. [CI #1377 collection](https://github.com/Patrick1986Git/enterprise-shop/actions/runs/48692420449/artifacts/16477678459)
+
+CI #1378 collected the x/net v0.64.0 rebuild and both cold-cache source runs under
+the same budget. Their terminal peaks were 7,643,889,664 B and 7,150,051,328 B.
+Both recorded zero swap use and zero limit or OOM events. The source and binary
+reports used the same Go database revision as CI #1377 and had zero findings.
+The diagnostic run retained these measurements when the old source manifest
+rejected the new build identity. Production CI verifies the updated manifest
+and repeats the full compatibility checks. [CI #1378 collection](https://github.com/Patrick1986Git/enterprise-shop/actions/runs/48816295604/artifacts/16540453047)
+
 ### Update authority and infrastructure boundaries
 
 Dependabot Docker directories are root and docker/postgres. The inspected [GitHub Actions parser](https://github.com/dependabot/dependabot-core/blob/3b68008e805baffb205e066abc61522083cb3f8b/github_actions/lib/dependabot/github_actions/file_parser.rb) reads uses declarations and excludes Docker references. Workflow env image strings and Ryuk's properties entry therefore lack automated update coverage. No repository workflow submits these image packages to GitHub's dependency graph; scanning does not imply Dependency Review coverage.
@@ -477,7 +494,7 @@ Scheduled CI also regenerates Maven build-tool evidence against protected `maste
 The external container tools and scan input are immutable while retaining readable source versions:
 
 - Docker Hub, Hadolint `v2.14.0` scratch: `docker.io/hadolint/hadolint:v2.14.0@sha256:27086352fd5e1907ea2b934eb1023f217c5ae087992eb59fde121dce9c9ff21e` (`linux/amd64`; resolved child retained in auxiliary evidence)
-- Reviewed source rebuild, Trivy `0.75.0`: `local/enterprise-shop-trivy:sha256-cff1338ff1c06a97abe8983646af964951641e3e353104121d8f9ba9732c9c02` (`linux/amd64`)
+- Reviewed source rebuild, Trivy `0.75.0`: `local/enterprise-shop-trivy:sha256-8c27121a1573764e7a6c7812e650f1ffe911cbef2f8dea68c5fa05263cf55af7` (`linux/amd64`)
 - Docker Hub, Go `1.26.12-alpine3.25`: `docker.io/library/golang:1.26.12-alpine3.25@sha256:f815394e802e54d6f26564a4294d7da9a196f00c78b7029996f146e333bf6526` (`linux/amd64`; resolved child retained in auxiliary evidence)
 - Docker Hub, Alpine `3.20`: `docker.io/library/alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc` (`linux/amd64`)
 
@@ -659,7 +676,7 @@ docker run --rm \
   -v "${PWD}/.trivyignore.yaml:/workspace/.trivyignore.yaml:ro" \
   -v "${PWD}/.tmp/container-security/trivy-cache:/root/.cache/trivy" \
   -w /workspace \
-  local/enterprise-shop-trivy:sha256-cff1338ff1c06a97abe8983646af964951641e3e353104121d8f9ba9732c9c02 image --scanners vuln --severity CRITICAL --exit-code 0 --format table --ignorefile .trivyignore.yaml docker.io/library/alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
+  local/enterprise-shop-trivy:sha256-8c27121a1573764e7a6c7812e650f1ffe911cbef2f8dea68c5fa05263cf55af7 image --scanners vuln --severity CRITICAL --exit-code 0 --format table --ignorefile .trivyignore.yaml docker.io/library/alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
 ```
 
 ## Vulnerability scanning policy
@@ -694,13 +711,13 @@ docker run --rm \
   -v /var/run/docker.sock:/var/run/docker.sock \
   -v "${PWD}/.tmp/container-security/trivy-cache:/root/.cache/trivy" \
   -v "${PWD}/.tmp/container-security/reports:/reports" \
-  local/enterprise-shop-trivy:sha256-cff1338ff1c06a97abe8983646af964951641e3e353104121d8f9ba9732c9c02 image --scanners vuln --list-all-pkgs --ignorefile /dev/null --exit-code 0 --format json --output /reports/enterprise-shop-app-trivy-raw.json enterprise-shop/app:ci
+  local/enterprise-shop-trivy:sha256-8c27121a1573764e7a6c7812e650f1ffe911cbef2f8dea68c5fa05263cf55af7 image --scanners vuln --list-all-pkgs --ignorefile /dev/null --exit-code 0 --format json --output /reports/enterprise-shop-app-trivy-raw.json enterprise-shop/app:ci
 
 docker run --rm \
   -v /var/run/docker.sock:/var/run/docker.sock \
   -v "${PWD}/.tmp/container-security/trivy-cache:/root/.cache/trivy" \
   -v "${PWD}/.tmp/container-security/reports:/reports" \
-  local/enterprise-shop-trivy:sha256-cff1338ff1c06a97abe8983646af964951641e3e353104121d8f9ba9732c9c02 image --scanners vuln --severity HIGH,CRITICAL --exit-code 0 --format json --output /reports/enterprise-shop-postgres-trivy-raw.json enterprise-shop/postgres:ci
+  local/enterprise-shop-trivy:sha256-8c27121a1573764e7a6c7812e650f1ffe911cbef2f8dea68c5fa05263cf55af7 image --scanners vuln --severity HIGH,CRITICAL --exit-code 0 --format json --output /reports/enterprise-shop-postgres-trivy-raw.json enterprise-shop/postgres:ci
 ```
 
 Generate the application CycloneDX report using the [SBOM commands below](#sbom-artifacts), then validate the JSON evidence and run the final policy scans.
@@ -715,14 +732,14 @@ python scripts/validate-container-vulnerability-policy.py postgres .tmp/containe
 docker run --rm \
   -v /var/run/docker.sock:/var/run/docker.sock \
   -v "${PWD}/.tmp/container-security/trivy-cache:/root/.cache/trivy" \
-  local/enterprise-shop-trivy:sha256-cff1338ff1c06a97abe8983646af964951641e3e353104121d8f9ba9732c9c02 image --scanners vuln --severity HIGH,CRITICAL --exit-code 1 --format table enterprise-shop/app:ci
+  local/enterprise-shop-trivy:sha256-8c27121a1573764e7a6c7812e650f1ffe911cbef2f8dea68c5fa05263cf55af7 image --scanners vuln --severity HIGH,CRITICAL --exit-code 1 --format table enterprise-shop/app:ci
 
 docker run --rm \
   -v /var/run/docker.sock:/var/run/docker.sock \
   -v "${PWD}/.tmp/container-security/trivy-cache:/root/.cache/trivy" \
   -v "${PWD}/.trivyignore.yaml:/workspace/.trivyignore.yaml:ro" \
   -w /workspace \
-  local/enterprise-shop-trivy:sha256-cff1338ff1c06a97abe8983646af964951641e3e353104121d8f9ba9732c9c02 image --scanners vuln --severity CRITICAL --exit-code 1 --format table --ignorefile .trivyignore.yaml --show-suppressed enterprise-shop/postgres:ci
+  local/enterprise-shop-trivy:sha256-8c27121a1573764e7a6c7812e650f1ffe911cbef2f8dea68c5fa05263cf55af7 image --scanners vuln --severity CRITICAL --exit-code 1 --format table --ignorefile .trivyignore.yaml --show-suppressed enterprise-shop/postgres:ci
 ```
 
 Use `--show-suppressed` on the PostgreSQL policy scan so reviewers can see when the scoped gosu exception was applied.
@@ -916,13 +933,13 @@ docker run --rm \
   -v /var/run/docker.sock:/var/run/docker.sock \
   -v "${PWD}/.tmp/container-security/trivy-cache:/root/.cache/trivy" \
   -v "${PWD}/.tmp/container-security/sbom:/sbom" \
-  local/enterprise-shop-trivy:sha256-cff1338ff1c06a97abe8983646af964951641e3e353104121d8f9ba9732c9c02 image --format cyclonedx --output /sbom/enterprise-shop-app.cdx.json enterprise-shop/app:ci
+  local/enterprise-shop-trivy:sha256-8c27121a1573764e7a6c7812e650f1ffe911cbef2f8dea68c5fa05263cf55af7 image --format cyclonedx --output /sbom/enterprise-shop-app.cdx.json enterprise-shop/app:ci
 
 docker run --rm \
   -v /var/run/docker.sock:/var/run/docker.sock \
   -v "${PWD}/.tmp/container-security/trivy-cache:/root/.cache/trivy" \
   -v "${PWD}/.tmp/container-security/sbom:/sbom" \
-  local/enterprise-shop-trivy:sha256-cff1338ff1c06a97abe8983646af964951641e3e353104121d8f9ba9732c9c02 image --format cyclonedx --output /sbom/enterprise-shop-postgres.cdx.json enterprise-shop/postgres:ci
+  local/enterprise-shop-trivy:sha256-8c27121a1573764e7a6c7812e650f1ffe911cbef2f8dea68c5fa05263cf55af7 image --format cyclonedx --output /sbom/enterprise-shop-postgres.cdx.json enterprise-shop/postgres:ci
 
 python -m json.tool .tmp/container-security/sbom/enterprise-shop-app.cdx.json >/dev/null
 python -m json.tool .tmp/container-security/sbom/enterprise-shop-postgres.cdx.json >/dev/null

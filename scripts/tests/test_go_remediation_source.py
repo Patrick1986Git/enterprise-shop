@@ -54,7 +54,7 @@ class GoRemediationSourceTest(unittest.TestCase):
         subprocess.run(['git', 'apply', str(path)], cwd=directory, check=True,
                        stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
-    def test_full_patch_preserves_the_reviewed_inputs_and_selects_the_november_fixes(self):
+    def test_full_patch_preserves_the_reviewed_inputs_and_selects_the_required_fixes(self):
         sequential = self.root / 'sequential'
         sequential.mkdir()
         for name in ('go.mod', 'go.sum'):
@@ -71,12 +71,22 @@ class GoRemediationSourceTest(unittest.TestCase):
         composed = self.root / 'composed'
         modules = lambda data: dict(re.findall(rb'^\s*([^\s]+)\s+(v[^\s]+)', data, re.M))
         before, after = modules(previous['go.mod']), modules((composed / 'go.mod').read_bytes())
-        changed = {b'github.com/containerd/containerd/v2': b'v2.4.2'}
+        changed = {
+            b'github.com/containerd/containerd/v2': b'v2.4.2',
+            b'golang.org/x/crypto': b'v0.60.0',
+            b'golang.org/x/mod': b'v0.42.0',
+            b'golang.org/x/net': b'v0.64.0',
+            b'golang.org/x/sync': b'v0.25.0',
+            b'golang.org/x/sys': b'v0.50.0',
+            b'golang.org/x/telemetry': b'v0.0.0-20261009151841-97e8ea77aa2a',
+            b'golang.org/x/term': b'v0.48.0',
+            b'golang.org/x/text': b'v0.44.0',
+            b'golang.org/x/tools': b'v0.52.0',
+        }
         changed.update({b'go.opentelemetry.io/otel' + suffix: b'v1.47.0' for suffix in
                         (b'', b'/log', b'/metric', b'/sdk', b'/sdk/log', b'/sdk/metric', b'/trace')})
         self.assertEqual(changed, {n: v for n, v in after.items() if before.get(n) != v})
         self.assertEqual(b'v1.20.2', after[b'github.com/klauspost/compress'])
-        self.assertEqual(b'v0.58.0', after[b'golang.org/x/crypto'])
         self.assertEqual(b'v1.4.1', after[b'github.com/ProtonMail/go-crypto'])
         self.assertEqual(set(before) | {b'go.opentelemetry.io/otel/log', b'go.opentelemetry.io/otel/sdk/log'}, set(after))
         self.assertIn(b'\tgo.opentelemetry.io/otel/log v1.47.0 // indirect\n', (composed / 'go.mod').read_bytes())

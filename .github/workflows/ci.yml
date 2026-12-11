@@ -715,8 +715,8 @@ jobs:
     env:
       # Same reviewed Hadolint executable in the upstream scratch variant; removes vulnerable Alpine packages.
       HADOLINT_IMAGE: docker.io/hadolint/hadolint:v2.14.0@sha256:27086352fd5e1907ea2b934eb1023f217c5ae087992eb59fde121dce9c9ff21e
-      # Verified upstream 0.75.0 source rebuilt twice with Go 1.27.5, x/net v0.62.0 and go-jose v4.1.6; immutable local configuration digest.
-      TRIVY_IMAGE: local/enterprise-shop-trivy:sha256-cff1338ff1c06a97abe8983646af964951641e3e353104121d8f9ba9732c9c02
+      # Immutable configuration for Trivy 0.75.0 rebuilt with Go 1.27.5 and x/net v0.64.0.
+      TRIVY_IMAGE: local/enterprise-shop-trivy:sha256-8c27121a1573764e7a6c7812e650f1ffe911cbef2f8dea68c5fa05263cf55af7
       # Supported patched analysis toolchain; gosu applicability remains bound to the installed binary Go version.
       GOSU_GOVULNCHECK_IMAGE: docker.io/library/golang:1.26.12-alpine3.25@sha256:f815394e802e54d6f26564a4294d7da9a196f00c78b7029996f146e333bf6526
       # Official Docker Hub Alpine 3.20 multi-platform OCI index.

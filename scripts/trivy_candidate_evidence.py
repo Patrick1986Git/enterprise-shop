@@ -93,7 +93,7 @@ def inventory(image, candidate):
     require(candidate.get('exceptions') == [] and candidate.get('applicability') == []
             and image.get('exceptions', []) == [] and image.get('applicability', []) == [],
             'No scanner advisory exception or applicability waiver is authorized')
-    require(candidate['observed_module_notices'] == ['GO-2026-5932'], 'Wrong reviewed scanner module notice')
+    require(candidate['observed_module_notices'] == [], 'Wrong reviewed scanner module notice')
     require(candidate['builder'] == BUILD.BUILDER and candidate['builder_image_id'] == BUILD.BUILDER_ID
             and candidate['builder_manifest'] == BUILD.BUILDER_MANIFEST
             and candidate['builder_binary_sha256'] == BUILD.BUILDER_BINARY
@@ -107,7 +107,7 @@ def inventory(image, candidate):
     require(metadata['go_version'] == BUILD.GO_VERSION and metadata['path'] == 'github.com/aquasecurity/trivy/cmd/trivy'
             and metadata['main_module'] == 'github.com/aquasecurity/trivy' and metadata['main_version'] == '(devel)'
             and metadata['dependencies']['golang.org/x/net'] == {
-                'version': 'v0.62.0', 'sum': 'h1:18ELalfM5+XNRwzM2nYqXsZQ9ByS1uhj2O/U7+5jqRY='}
+                'version': 'v0.64.0', 'sum': 'h1:53ifrhEzp+ONK30skBCpjs0ucZyn/eIpWUhqQQjrFNM='}
             and metadata['dependencies']['github.com/go-jose/go-jose/v4'] == {
                 'version': 'v4.1.6', 'sum': 'h1:sNRkftxFJxwsILiQukqp5z83QBSmntVwmgRY7AqBDO4='},
             'Known vulnerable or wrong scanner module/compiler identity')

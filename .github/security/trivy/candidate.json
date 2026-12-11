@@ -1,9 +1,9 @@
 {
   "upstream_source_sha": "591e9799316a602e703f0b484f6c6d7b234ec8f3",
   "upstream_archive_sha256": "4a5bb1c16ccc55368843eb95ee9a25519a0bfef26609a8b4295f2060af43077e",
-  "patch_sha256": "234a3d8328faa736ecdba89edbbc43f5c4d2c618e0bd232d6d3573779d792b79",
-  "go_mod_sha256": "e3b2c287be402416c0ec42d188b90b7f076e724422c25cdf6d573163d08e60be",
-  "go_sum_sha256": "bf7aff8a0b6c8f0154d0d74a0d0508747714318ae782329303a48af556d476e6",
+  "patch_sha256": "69a595c39e6629d28a09abe85a41518009c0cd5969d1abbd7577d31684f36ad7",
+  "go_mod_sha256": "a0a186d9c24595f6d6e2c6c2f3cf6d20ba2f195989776d2585c18b2b00d4254a",
+  "go_sum_sha256": "ccdcf0a85f3b58f021be857cdca2ea5376233d541527f897dde0832f8d0b808a",
   "builder": "docker.io/library/golang:1.27.5-alpine3.25@sha256:0b07b382df676c9676f48b3a675e0bf1b7fdd9b99d359351f2358fe9244d6eeb",
   "builder_image_id": "sha256:6285793fca595f10821ba3ecc057f1dd3c15f9cd1fc57e751018fa18c11a86df",
   "builder_manifest": "sha256:8880bf9b77fb0f31eaf36b526f5a11eeaa808318e3d54468af6ec8771f2229fb",
@@ -21,16 +21,16 @@
   "cgo_enabled": "0",
   "upx": false,
   "independent_cold_caches": true,
-  "binary_sha256": "75dc9ec0ff7a052017b21d71dfc1603f326dbff7d140f06230d732a16ee69680",
-  "repeat_sha256": "75dc9ec0ff7a052017b21d71dfc1603f326dbff7d140f06230d732a16ee69680",
-  "image_reference": "local/enterprise-shop-trivy:sha256-cff1338ff1c06a97abe8983646af964951641e3e353104121d8f9ba9732c9c02",
-  "image_id": "sha256:cff1338ff1c06a97abe8983646af964951641e3e353104121d8f9ba9732c9c02",
-  "archive_sha256": "9271efb01842febb9d9b069116c51d3eda9a5546dba7a2ceba130cc818b2a289",
-  "layer_sha256": "977ca47ff33fe5bf398beb7ff52621618b690ce3bde2f92d1f0d438ecd4acd65",
+  "binary_sha256": "93c2b133fdd98d74614b055b4200f1d0fd3120d9642fe58cb1a29bb5acc32679",
+  "repeat_sha256": "93c2b133fdd98d74614b055b4200f1d0fd3120d9642fe58cb1a29bb5acc32679",
+  "image_reference": "local/enterprise-shop-trivy:sha256-8c27121a1573764e7a6c7812e650f1ffe911cbef2f8dea68c5fa05263cf55af7",
+  "image_id": "sha256:8c27121a1573764e7a6c7812e650f1ffe911cbef2f8dea68c5fa05263cf55af7",
+  "archive_sha256": "95a63020e2f9482ea507f36557712fda0a1bc584c1ae8fdbdfa1cb57a1e848df",
+  "layer_sha256": "7bce7765dd8f53259d53dd322279afea46077b5fde0e29d53cc1117777161b8f",
   "filesystem": {
     "usr/local/bin/trivy": {
-      "sha256": "75dc9ec0ff7a052017b21d71dfc1603f326dbff7d140f06230d732a16ee69680",
-      "size": 172720288,
+      "sha256": "93c2b133fdd98d74614b055b4200f1d0fd3120d9642fe58cb1a29bb5acc32679",
+      "size": 172744864,
       "mode": 493
     },
     "etc/ssl/certs/ca-certificates.crt": {
@@ -1400,40 +1400,40 @@
         "sum": "h1:3h1fjsh1CTAPjW7q/EMe+C8shx5d8ctzZTrLcs/j8Go="
       },
       "golang.org/x/crypto": {
-        "version": "v0.58.0",
-        "sum": "h1:COkYLr4k7nDI4r6QtMML2AfzeIswWHAJthLS6K/M/54="
+        "version": "v0.60.0",
+        "sum": "h1:ZZMKc4TJTB73XU6H3cfAlI5bOWTnn47DUwAop52Vv/I="
       },
       "golang.org/x/exp": {
         "version": "v0.0.0-20260603202125-055de637280b",
         "sum": "h1:v1uXiEBHo8QA0LiGCo7UgHMzHT4Kdfpl2zmtH5vaP1Q="
       },
       "golang.org/x/mod": {
-        "version": "v0.41.0",
-        "sum": "h1:qJmnOUb4YB+FsEuM3HcWucdZASCPGhsX6uljO6pog0c="
+        "version": "v0.42.0",
+        "sum": "h1:ICeL3t2L30ljSPHHxDnR4fqVcBt/zR2zJAb9juavmQg="
       },
       "golang.org/x/net": {
-        "version": "v0.62.0",
-        "sum": "h1:18ELalfM5+XNRwzM2nYqXsZQ9ByS1uhj2O/U7+5jqRY="
+        "version": "v0.64.0",
+        "sum": "h1:53ifrhEzp+ONK30skBCpjs0ucZyn/eIpWUhqQQjrFNM="
       },
       "golang.org/x/oauth2": {
         "version": "v0.36.0",
         "sum": "h1:peZ/1z27fi9hUOFCAZaHyrpWG5lwe0RJEEEeH0ThlIs="
       },
       "golang.org/x/sync": {
-        "version": "v0.24.0",
-        "sum": "h1:iqiDrGoDgyuvAKrhLQthUEzU/R378N78gXbBjxed7oA="
+        "version": "v0.25.0",
+        "sum": "h1:dJnifr0nMV8/SBnBvdo4eSGGnrc3O4FFx6IqvtLcmRs="
       },
       "golang.org/x/sys": {
-        "version": "v0.49.0",
-        "sum": "h1:XbzkgYJHdqh/8m2Uu0W/dQv8nktxx4BFHp1M0gROTXA="
+        "version": "v0.50.0",
+        "sum": "h1:dkKZEFTEKaLr1sjhs0WiKqoi8Jj5nHbS3Njmx1UoMJs="
       },
       "golang.org/x/term": {
-        "version": "v0.47.0",
-        "sum": "h1:cpyOwQkr2Nzxe2p6KnrTG7Ei2wtzjsuSjhpXXepZ/BM="
+        "version": "v0.48.0",
+        "sum": "h1:G6UU1eiSB8nl3DzeUGt7Mg+2SctI8tPS6Z5/mBt6cOk="
       },
       "golang.org/x/text": {
-        "version": "v0.43.0",
-        "sum": "h1:1QivrlhwAsnMOcqgOdl9my7s9OyZl8O5/UGUTJVXoWc="
+        "version": "v0.44.0",
+        "sum": "h1:YItdp/mQNGnsmrgpcdA5yQ3bnRxCfo/Tj/iByGW9GGo="
       },
       "golang.org/x/time": {
         "version": "v0.16.0",
@@ -1609,15 +1609,13 @@
     "imports_sha256": "fadf0b31bd3023c5ba2b7f97e345a5effa9bdf9050eb85585b6b1a988e1335d6"
   },
   "binary_functions": {
-    "count": 203701,
-    "names_sha256": "12125f7427e075a6ba819832a13b5e5b7e15c4aec0309446ff0a971162e19cff"
+    "count": 203724,
+    "names_sha256": "d5ab72a53f12442ef57c1eef6356fd70e4d56450b4a9358d7a1a1e695f3c35ab"
   },
-  "observed_module_notices": [
-    "GO-2026-5932"
-  ],
+  "observed_module_notices": [],
   "selected_modules": {
     "count": 991,
-    "versions_sha256": "0d97c071112698d1478a8729f20c6d802db90c7f75e67a635f8dc4e46655bbc5"
+    "versions_sha256": "16ae47d25ab11084831721d6679cf647ba1b088f4f280b3ae7a9eab5e31e205a"
   },
   "proof": {
     "kind": "historical-isolated-hosted-qualification",
