@@ -552,6 +552,7 @@ class TrivyCompatibilityStorageTest(unittest.TestCase):
     REFERENCE_FINDINGS = {
         ('CVE-2026-111943', 'stdlib', 'v1.27.1', 'HIGH'),
         ('CVE-2026-116587', 'github.com/go-jose/go-jose/v4', 'v4.1.5', 'HIGH'),
+        ('CVE-2026-116591', 'github.com/klauspost/compress', 'v1.20.0', 'HIGH'),
         ('CVE-2026-78661', 'golang.org/x/net', 'v0.59.0', 'HIGH'),
         ('CVE-2026-78667', 'stdlib', 'v1.27.1', 'HIGH'),
         ('CVE-2026-78669', 'golang.org/x/net', 'v0.59.0', 'HIGH'),
@@ -869,7 +870,7 @@ class TrivyTrustContractTest(unittest.TestCase):
         self.candidate = {'image_id': 'sha256:' + 'a' * 64,
             'image_reference': 'local/enterprise-shop-trivy:sha256-' + 'a' * 64,
             'binary_sha256': 'b' * 64, 'repeat_sha256': 'b' * 64, 'go_version': BUILD.GO_VERSION,
-            'observed_module_notices': ['GO-2026-5932'],
+            'observed_module_notices': [],
             'exceptions': [], 'applicability': [], 'builder': BUILD.BUILDER,
             'builder_image_id': BUILD.BUILDER_ID, 'builder_manifest': BUILD.BUILDER_MANIFEST,
             'builder_binary_sha256': BUILD.BUILDER_BINARY, 'sdk_sha256': BUILD.SDK_SHA, 'sdk_tools': BUILD.SDK_TOOLS,
@@ -878,8 +879,8 @@ class TrivyTrustContractTest(unittest.TestCase):
             'flags': BUILD.FLAGS, 'upx': False, 'independent_cold_caches': True,
             'buildinfo': {'go_version': BUILD.GO_VERSION, 'path': 'github.com/aquasecurity/trivy/cmd/trivy',
                 'main_module': 'github.com/aquasecurity/trivy', 'main_version': '(devel)',
-                'dependencies': {'golang.org/x/net': {'version': 'v0.62.0',
-                    'sum': 'h1:18ELalfM5+XNRwzM2nYqXsZQ9ByS1uhj2O/U7+5jqRY='},
+                'dependencies': {'golang.org/x/net': {'version': 'v0.64.0',
+                    'sum': 'h1:53ifrhEzp+ONK30skBCpjs0ucZyn/eIpWUhqQQjrFNM='},
                     'github.com/go-jose/go-jose/v4': {'version': 'v4.1.6',
                     'sum': 'h1:sNRkftxFJxwsILiQukqp5z83QBSmntVwmgRY7AqBDO4='}},
                 'build': {'CGO_ENABLED': '0', 'GOARCH': 'amd64', 'GOOS': 'linux', 'GOAMD64': 'v1',
@@ -903,9 +904,11 @@ class TrivyTrustContractTest(unittest.TestCase):
         for mutate in (lambda v: v['buildinfo'].update(go_version='1.27.1'),
                        lambda v: v['buildinfo'].update(go_version='1.27.2'),
                        lambda v: v['buildinfo'].update(go_version='1.27.3'),
+                       lambda v: v['buildinfo'].update(go_version='1.27.4'),
                        lambda v: v['buildinfo']['dependencies']['golang.org/x/net'].update(version='v0.59.0'),
                        lambda v: v['buildinfo']['dependencies']['golang.org/x/net'].update(version='v0.60.0'),
                        lambda v: v['buildinfo']['dependencies']['golang.org/x/net'].update(version='v0.61.0'),
+                       lambda v: v['buildinfo']['dependencies']['golang.org/x/net'].update(version='v0.62.0'),
                        lambda v: v['buildinfo']['dependencies']['golang.org/x/net'].update(
                            sum='h1:79p50tfZlm0J9YfoDsSi639qSXNGVwEzOPLCxM2FsYU=')):
             old = copy.deepcopy(self.candidate)
@@ -926,7 +929,7 @@ class TrivyTrustContractTest(unittest.TestCase):
         metadata = self.candidate['buildinfo']
         report = {'Results': [{'Target': 'usr/local/bin/trivy', 'Type': 'gobinary',
             'Packages': [{'Name': name, 'Version': version} for name, version in
-                [(metadata['main_module'], ''), ('stdlib', 'v' + BUILD.GO_VERSION), ('golang.org/x/net', 'v0.62.0'),
+                [(metadata['main_module'], ''), ('stdlib', 'v' + BUILD.GO_VERSION), ('golang.org/x/net', 'v0.64.0'),
                  ('github.com/go-jose/go-jose/v4', 'v4.1.6')]]}]}
         proof = {'image_id': self.candidate['image_id'], 'resolved_digest': self.candidate['image_id'],
                  'identity_authority': 'local-configuration-and-archive'}

@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-TRIVY_IMAGE = 'local/enterprise-shop-trivy:sha256-cff1338ff1c06a97abe8983646af964951641e3e353104121d8f9ba9732c9c02'
+TRIVY_IMAGE = 'local/enterprise-shop-trivy:sha256-8c27121a1573764e7a6c7812e650f1ffe911cbef2f8dea68c5fa05263cf55af7'
 
 
 def module(name, path):
