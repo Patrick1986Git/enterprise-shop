@@ -26,15 +26,16 @@ ryuk_client_tests = importlib.util.module_from_spec(TEST_SPEC)
 TEST_SPEC.loader.exec_module(ryuk_client_tests)
 SOURCE = 'b3726afd6cc2c36628abcc08e9cabac43f587384'
 ARCHIVE_SHA = '7754e8598010a543c015c5d14b10372e15a5a00c68e5e5b81300c2cde4d2f01d'
-GO_VERSION = '1.26.12'
-BUILDER = 'docker.io/library/golang:1.26.12-alpine3.25@sha256:f815394e802e54d6f26564a4294d7da9a196f00c78b7029996f146e333bf6526'
-BUILDER_ID = 'sha256:e36448f76caf035eda75d9f5c00cbc9773205bf6c055c71011a6ef39d6759760'
-SDK_SHA = '625e6b3f7170876645a980a9c5813c1bba8b3182ba2d06f002b8dcbb599b9f1f'
+GO_VERSION = '1.27.5'
+BUILDER = 'docker.io/library/golang:1.27.5-alpine3.25@sha256:0b07b382df676c9676f48b3a675e0bf1b7fdd9b99d359351f2358fe9244d6eeb'
+BUILDER_ID = 'sha256:6285793fca595f10821ba3ecc057f1dd3c15f9cd1fc57e751018fa18c11a86df'
+SDK_SHA = '174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91'
 SDK_TOOLS = {
-    'bin/go': '1ab3b2ed59d179838467f14adbbbb9d0a852b203653aead268356465c3d4039f',
-    'bin/gofmt': '8623d5c91696df8aa3d3ca55916ae7605e80ca41659c6d1a69aeaaabf53c8457',
-    'pkg/tool/linux_amd64/compile': 'b4a8564fd701e5974dc7d9caf27f6aa2f22102c0f256c2eab7869f409983b50e',
-    'pkg/tool/linux_amd64/link': '70ef3588237a483723d7956a71cb0cb33054b85373c5717e2fd01e418194d89d'}
+    'bin/go': '309fc42328fbde1e2e57f9f464c0114f7c2a87cd9096c054ea7fb258894168c9',
+    'bin/gofmt': 'f7aa8d469e56387fe3d19ade36082525ddef397d8063da6fd6c4fd97e86728e1',
+    'pkg/tool/linux_amd64/compile': '328e7d5a1f90e7d90b553255c1e45ba4196254b2b5fccab2f07bfb5f981faf1f',
+    'pkg/tool/linux_amd64/link': 'b35d073f663d2f22df27e689cebffde722b8df191865efd4e5df0afa3ac9ed6d',
+}
 SDK_ARCHIVE = f'go{GO_VERSION}.linux-amd64.tar.gz'
 TOOL = 'v1.8.0'
 TOOL_SUM = 'h1:clG4qBU6zH5VKjti8n5j8BBuYzoSha392xXMkXS351U='

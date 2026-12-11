@@ -721,7 +721,7 @@ jobs:
       GOSU_GOVULNCHECK_IMAGE: docker.io/library/golang:1.26.12-alpine3.25@sha256:f815394e802e54d6f26564a4294d7da9a196f00c78b7029996f146e333bf6526
       # Official Docker Hub Alpine 3.20 multi-platform OCI index.
       TRIVY_POLICY_TEST_IMAGE: docker.io/library/alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
-      RYUK_IMAGE: local/enterprise-shop-ryuk:sha256-15a83e05a58700970bf49209f7c43abb8fb594e0288c60bf13c032c067c32e86
+      RYUK_IMAGE: local/enterprise-shop-ryuk:sha256-7366181549fb6472f3fa1d4b0b7b44c728c3062690c816dc668877345b4e15e8
       # Human-readable gosu release tag; CI verifies that it resolves to the pinned immutable commit before govulncheck.
       GOSU_SOURCE_TAG: "1.19"
       GOSU_SOURCE_COMMIT: 6456aaa0f3c854d199d0f037f068eb97515b7513
