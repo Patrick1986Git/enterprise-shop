@@ -1,9 +1,9 @@
 {
   "distribution": {
-    "boot/plexus-classworlds-2.12.1.jar": {
+    "boot/plexus-classworlds-2.12.2.jar": {
       "authority": "distribution-pom-resolution-and-byte-match",
-      "coordinate": "org.codehaus.plexus:plexus-classworlds:jar::2.12.1",
-      "sha256": "7f88ef8b83d6f2be46b12f17b982439a5ec83c566f5e2a04dad2d684e73cda94"
+      "coordinate": "org.codehaus.plexus:plexus-classworlds:jar::2.12.2",
+      "sha256": "7aa884e2cd9f300693b151b19ed3197ad2ac1c4bc3f730929b372fda6e36bfa6"
     },
     "lib/aopalliance-1.0.jar": {
       "authority": "distribution-pom-resolution-and-byte-match",
@@ -24,6 +24,11 @@
       "authority": "distribution-pom-resolution-and-byte-match",
       "coordinate": "commons-codec:commons-codec:jar::1.23.0",
       "sha256": "47504a3ce71d73a1b0af07675546b8d8c5af87f82ef12b6381f9eb3c17dd5a5b"
+    },
+    "lib/commons-logging-1.4.0.jar": {
+      "authority": "distribution-pom-resolution-and-byte-match",
+      "coordinate": "commons-logging:commons-logging:jar::1.4.0",
+      "sha256": "d175dbd751dd782a63bde28c7a039520e971f25e84b79c19b8435edc3603e0dc"
     },
     "lib/error_prone_annotations-2.50.0.jar": {
       "authority": "distribution-pom-resolution-and-byte-match",
@@ -70,130 +75,125 @@
       "coordinate": "javax.inject:javax.inject:jar::1",
       "sha256": "91c77044a50c481636c32d916fd89c9118a72195390452c81065080f957de7ff"
     },
-    "lib/jcl-over-slf4j-2.0.20.jar": {
-      "authority": "distribution-pom-resolution-and-byte-match",
-      "coordinate": "org.slf4j:jcl-over-slf4j:jar::2.0.20",
-      "sha256": "32f95628a4baa60ea8a5b052c8cb6e51d07b0fee3e6092414070874f69daf710"
-    },
     "lib/jspecify-1.0.1.jar": {
       "authority": "distribution-pom-resolution-and-byte-match",
       "coordinate": "org.jspecify:jspecify:jar::1.0.1",
       "sha256": "070d75f261fe4c5b8202508366715f7f2d4660f88c8ef7e6d3575e48c9683b66"
     },
-    "lib/maven-artifact-3.10.1.jar": {
+    "lib/maven-artifact-3.10.3.jar": {
       "authority": "distribution-pom-resolution-and-byte-match",
-      "coordinate": "org.apache.maven:maven-artifact:jar::3.10.1",
-      "sha256": "8b0dcbcb61ffb90da62c4509b93a29f94ba03c913800bbef56c7c4fe1d9ef711"
+      "coordinate": "org.apache.maven:maven-artifact:jar::3.10.3",
+      "sha256": "e5044315a2f99866089144f7862d257480f01f167f6c428d6b75f4f369bc01f7"
     },
-    "lib/maven-builder-support-3.10.1.jar": {
+    "lib/maven-builder-support-3.10.3.jar": {
       "authority": "distribution-pom-resolution-and-byte-match",
-      "coordinate": "org.apache.maven:maven-builder-support:jar::3.10.1",
-      "sha256": "2a666f89f8eca47e1ccd78f57281d3b56df55da06340145f8cbfda53e8a99259"
+      "coordinate": "org.apache.maven:maven-builder-support:jar::3.10.3",
+      "sha256": "32444a6d18ba51082aca43e59a98198b02b4d65d78d49d967a5bf6a968478dff"
     },
-    "lib/maven-compat-3.10.1.jar": {
+    "lib/maven-compat-3.10.3.jar": {
       "authority": "distribution-pom-resolution-and-byte-match",
-      "coordinate": "org.apache.maven:maven-compat:jar::3.10.1",
-      "sha256": "f622efa03b8dc1297f0ce565986c82381bea09a0b02f4d1412761b893b21e6f9"
+      "coordinate": "org.apache.maven:maven-compat:jar::3.10.3",
+      "sha256": "249261663ab6157e0907a9266ee8547a8af9343e32c585a4b1472aac0009ecf0"
     },
-    "lib/maven-core-3.10.1.jar": {
+    "lib/maven-core-3.10.3.jar": {
       "authority": "distribution-pom-resolution-and-byte-match",
-      "coordinate": "org.apache.maven:maven-core:jar::3.10.1",
-      "sha256": "bc5e36c520a70769e16a8362246787fa412236cb05358e4eaff6222a6f7ee635"
+      "coordinate": "org.apache.maven:maven-core:jar::3.10.3",
+      "sha256": "d1ef57a40d37094cc111f4ef6f9ed01ab9dedff5d07c6c397914114078a00500"
     },
-    "lib/maven-embedder-3.10.1.jar": {
+    "lib/maven-embedder-3.10.3.jar": {
       "authority": "distribution-pom-resolution-and-byte-match",
-      "coordinate": "org.apache.maven:maven-embedder:jar::3.10.1",
-      "sha256": "16a193abd4e58ca8a16a310c55166843efd360d4c5a5a60b8f578896085f771d"
+      "coordinate": "org.apache.maven:maven-embedder:jar::3.10.3",
+      "sha256": "78819d1544d079c28f9699421abdd99533131a852b2ef36cabb4564ba1d1ee7c"
     },
-    "lib/maven-jline-3.10.1.jar": {
+    "lib/maven-jline-3.10.3.jar": {
       "authority": "distribution-pom-resolution-and-byte-match",
-      "coordinate": "org.apache.maven:maven-jline:jar::3.10.1",
-      "sha256": "6ec27c109e98d2ab98c0f0a39c485be9d42a74975c21bb8f9eec3c51f3a50f2d"
+      "coordinate": "org.apache.maven:maven-jline:jar::3.10.3",
+      "sha256": "48dd6b989c95a3f1c87c5d7a8816abd0dd842549adb0976a7f8e5629216bfa9d"
     },
-    "lib/maven-model-3.10.1.jar": {
+    "lib/maven-model-3.10.3.jar": {
       "authority": "distribution-pom-resolution-and-byte-match",
-      "coordinate": "org.apache.maven:maven-model:jar::3.10.1",
-      "sha256": "2688b308b4cca768f961fae073408d1692ecc1f57a9d69839f532299a5f60098"
+      "coordinate": "org.apache.maven:maven-model:jar::3.10.3",
+      "sha256": "aa4c9c86469b754962e32b025f15fa5debe544123e162afdec77639401c99b38"
     },
-    "lib/maven-model-builder-3.10.1.jar": {
+    "lib/maven-model-builder-3.10.3.jar": {
       "authority": "distribution-pom-resolution-and-byte-match",
-      "coordinate": "org.apache.maven:maven-model-builder:jar::3.10.1",
-      "sha256": "8b440028e6e27216d65ed9758101d9bdb981f798dd58f4e9ac3aa905fa7ad5f9"
+      "coordinate": "org.apache.maven:maven-model-builder:jar::3.10.3",
+      "sha256": "bedde5fe97be6613065ab62714bc1cd2175af48e416f6167d131b7afecfa8d69"
     },
-    "lib/maven-plugin-api-3.10.1.jar": {
+    "lib/maven-plugin-api-3.10.3.jar": {
       "authority": "distribution-pom-resolution-and-byte-match",
-      "coordinate": "org.apache.maven:maven-plugin-api:jar::3.10.1",
-      "sha256": "9c65682633ea69e991ca6d07a0ba4e22e1675fc18e68b2913a454bddfd7ca51a"
+      "coordinate": "org.apache.maven:maven-plugin-api:jar::3.10.3",
+      "sha256": "e39f2d5ba75151f7c165c15ae2c2542893d9d28c9ea40577468adaac730fb98d"
     },
-    "lib/maven-repository-metadata-3.10.1.jar": {
+    "lib/maven-repository-metadata-3.10.3.jar": {
       "authority": "distribution-pom-resolution-and-byte-match",
-      "coordinate": "org.apache.maven:maven-repository-metadata:jar::3.10.1",
-      "sha256": "6cfd3a9e00ea3b050c6b64621b94dd75248171e4bedbf8b29180133b41185162"
+      "coordinate": "org.apache.maven:maven-repository-metadata:jar::3.10.3",
+      "sha256": "7aada7ece98a409ae5b8b52bd50f5b8418014b356cd64ada8baeb110aefbb6bd"
     },
-    "lib/maven-resolver-api-2.0.25.jar": {
+    "lib/maven-resolver-api-2.0.27.jar": {
       "authority": "distribution-pom-resolution-and-byte-match",
-      "coordinate": "org.apache.maven.resolver:maven-resolver-api:jar::2.0.25",
-      "sha256": "adc283fcdc44fbcf1cc7b2d5fca955cc580740ccebadb5d78513c4767d83f4ca"
+      "coordinate": "org.apache.maven.resolver:maven-resolver-api:jar::2.0.27",
+      "sha256": "336cebe6c14baa755b656701681eaa34b501145212f504a5b71b5a4b480a67b9"
     },
-    "lib/maven-resolver-connector-basic-2.0.25.jar": {
+    "lib/maven-resolver-connector-basic-2.0.27.jar": {
       "authority": "distribution-pom-resolution-and-byte-match",
-      "coordinate": "org.apache.maven.resolver:maven-resolver-connector-basic:jar::2.0.25",
-      "sha256": "a6628e870161519a61a77e1b6641b9f7c657ecb6f51746ae6206019afa4b5a21"
+      "coordinate": "org.apache.maven.resolver:maven-resolver-connector-basic:jar::2.0.27",
+      "sha256": "c768094a7f54237646de7220334d6e6f9cb3d4d711b76ef3fc9b5b482134538e"
     },
-    "lib/maven-resolver-impl-2.0.25.jar": {
+    "lib/maven-resolver-impl-2.0.27.jar": {
       "authority": "distribution-pom-resolution-and-byte-match",
-      "coordinate": "org.apache.maven.resolver:maven-resolver-impl:jar::2.0.25",
-      "sha256": "8bab5b0b9f3469f107c675aef6d28fc309262e8854781809787b22f4dd2d7c4e"
+      "coordinate": "org.apache.maven.resolver:maven-resolver-impl:jar::2.0.27",
+      "sha256": "11e879d1f305c0dcbe3231f49dda878991b5abbbc55d65d5fcf6bb1e82a15379"
     },
-    "lib/maven-resolver-named-locks-2.0.25.jar": {
+    "lib/maven-resolver-named-locks-2.0.27.jar": {
       "authority": "distribution-pom-resolution-and-byte-match",
-      "coordinate": "org.apache.maven.resolver:maven-resolver-named-locks:jar::2.0.25",
-      "sha256": "ac7cd5efe558ab7a7b1f2c98077b8e11aa46d2a975a452d81df9fd98d9ce7e33"
+      "coordinate": "org.apache.maven.resolver:maven-resolver-named-locks:jar::2.0.27",
+      "sha256": "81f2b4a0f3a17094020cb8ff4a57e59761539b77b8215c459cde543e3dabc62e"
     },
-    "lib/maven-resolver-provider-3.10.1.jar": {
+    "lib/maven-resolver-provider-3.10.3.jar": {
       "authority": "distribution-pom-resolution-and-byte-match",
-      "coordinate": "org.apache.maven:maven-resolver-provider:jar::3.10.1",
-      "sha256": "f2ceaa8308a816b8e86b2bc9e610021ae41b3da783ea94d0702d5a93e0fef1db"
+      "coordinate": "org.apache.maven:maven-resolver-provider:jar::3.10.3",
+      "sha256": "eda37dd932ee9dca3c8c6ff2f233b844b0191609111821310ed6a5d89a04ad96"
     },
-    "lib/maven-resolver-spi-2.0.25.jar": {
+    "lib/maven-resolver-spi-2.0.27.jar": {
       "authority": "distribution-pom-resolution-and-byte-match",
-      "coordinate": "org.apache.maven.resolver:maven-resolver-spi:jar::2.0.25",
-      "sha256": "909eb1df0a618f6c8f33e34aa5f2c35bba2fdb9b04e34b608f164c562c2273f3"
+      "coordinate": "org.apache.maven.resolver:maven-resolver-spi:jar::2.0.27",
+      "sha256": "3c99c26d631d3b1595e243543cb313968c2edffe7633ca4bf7d322de1203e22c"
     },
-    "lib/maven-resolver-transport-apache-2.0.25.jar": {
+    "lib/maven-resolver-transport-apache-2.0.27.jar": {
       "authority": "distribution-pom-resolution-and-byte-match",
-      "coordinate": "org.apache.maven.resolver:maven-resolver-transport-apache:jar::2.0.25",
-      "sha256": "6b5645495ecea92c3fd97591ba39b6f67edf7045537adb266f2210f9712f3f63"
+      "coordinate": "org.apache.maven.resolver:maven-resolver-transport-apache:jar::2.0.27",
+      "sha256": "c65931a15c2495fd3b575615c177bec851d2c492febd1b128a0c73ec39501e29"
     },
-    "lib/maven-resolver-transport-file-2.0.25.jar": {
+    "lib/maven-resolver-transport-file-2.0.27.jar": {
       "authority": "distribution-pom-resolution-and-byte-match",
-      "coordinate": "org.apache.maven.resolver:maven-resolver-transport-file:jar::2.0.25",
-      "sha256": "510dde950dbf437f80fccc9c43899b6f0f107b9841e8f1d3b22fc2f59ce1663f"
+      "coordinate": "org.apache.maven.resolver:maven-resolver-transport-file:jar::2.0.27",
+      "sha256": "91b4eb3e8cda0b451ee2a3d840715e7d5377307bfa063edabe1418c9917e512c"
     },
-    "lib/maven-resolver-transport-wagon-2.0.25.jar": {
+    "lib/maven-resolver-transport-wagon-2.0.27.jar": {
       "authority": "distribution-pom-resolution-and-byte-match",
-      "coordinate": "org.apache.maven.resolver:maven-resolver-transport-wagon:jar::2.0.25",
-      "sha256": "de6db5007410f6a735cda7fd651ee7d14f81bef2b8a71ccfb033abbb511ab62a"
+      "coordinate": "org.apache.maven.resolver:maven-resolver-transport-wagon:jar::2.0.27",
+      "sha256": "05c78796c7cd89e238ec0b7dfb5bd6282810c9190d14e12456bdc996786ad102"
     },
-    "lib/maven-resolver-util-2.0.25.jar": {
+    "lib/maven-resolver-util-2.0.27.jar": {
       "authority": "distribution-pom-resolution-and-byte-match",
-      "coordinate": "org.apache.maven.resolver:maven-resolver-util:jar::2.0.25",
-      "sha256": "bed733864689ad4834aae2d4697698e596c5be90f6736299cfca79db421663fb"
+      "coordinate": "org.apache.maven.resolver:maven-resolver-util:jar::2.0.27",
+      "sha256": "132108fc95454967c93ed68630a23ece30d0f30539c3f37edef405662f2fe9dd"
     },
-    "lib/maven-settings-3.10.1.jar": {
+    "lib/maven-settings-3.10.3.jar": {
       "authority": "distribution-pom-resolution-and-byte-match",
-      "coordinate": "org.apache.maven:maven-settings:jar::3.10.1",
-      "sha256": "7af8617be6a657a86650c74c5cff749d921351cb3d7510510671f57a1491bd39"
+      "coordinate": "org.apache.maven:maven-settings:jar::3.10.3",
+      "sha256": "7b4e96b71cc4cd34e0e32ac094699910bc749be1ea2f2483bbd55810b9f79c69"
     },
-    "lib/maven-settings-builder-3.10.1.jar": {
+    "lib/maven-settings-builder-3.10.3.jar": {
       "authority": "distribution-pom-resolution-and-byte-match",
-      "coordinate": "org.apache.maven:maven-settings-builder:jar::3.10.1",
-      "sha256": "00eed4f65a97b709d84e58a9a17f39469ba6e39a01ccb419408d235a34164063"
+      "coordinate": "org.apache.maven:maven-settings-builder:jar::3.10.3",
+      "sha256": "32962eec3aef215cd7af2795d17440ae6afcf6234537d8e76faaa4346a76d94d"
     },
-    "lib/maven-slf4j-provider-3.10.1.jar": {
+    "lib/maven-slf4j-provider-3.10.3.jar": {
       "authority": "distribution-pom-resolution-and-byte-match",
-      "coordinate": "org.apache.maven:maven-slf4j-provider:jar::3.10.1",
-      "sha256": "f0762deda66ff550f0ae203f1dd1cf2690729785d28e731f1a4e2dddf0688455"
+      "coordinate": "org.apache.maven:maven-slf4j-provider:jar::3.10.3",
+      "sha256": "e751a06cf4c550c95e8ad901ea5e69596aa436127ec7c243d99df08bc112012a"
     },
     "lib/org.eclipse.sisu.inject-1.1.2.jar": {
       "authority": "distribution-pom-resolution-and-byte-match",
@@ -215,20 +215,20 @@
       "coordinate": "org.codehaus.plexus:plexus-component-annotations:jar::2.2.0",
       "sha256": "50edb93c73786e62822b4fe1336e22880fdf147191373cf5c911370e16748fcf"
     },
-    "lib/plexus-interpolation-1.30.0.jar": {
+    "lib/plexus-interpolation-1.30.1.jar": {
       "authority": "distribution-pom-resolution-and-byte-match",
-      "coordinate": "org.codehaus.plexus:plexus-interpolation:jar::1.30.0",
-      "sha256": "457307267f6d2ea2582f5449df9350b86728f46c23ccd486341087ace473e9a1"
+      "coordinate": "org.codehaus.plexus:plexus-interpolation:jar::1.30.1",
+      "sha256": "2eae20215d286bc263e13583c4235544ce306a501c93f2001e6fc6e33d8f78e9"
     },
     "lib/plexus-sec-dispatcher-2.0.jar": {
       "authority": "distribution-pom-resolution-and-byte-match",
       "coordinate": "org.codehaus.plexus:plexus-sec-dispatcher:jar::2.0",
       "sha256": "873139960c4c780176dda580b003a2c4bf82188bdce5bb99234e224ef7acfceb"
     },
-    "lib/plexus-utils-3.6.2.jar": {
+    "lib/plexus-utils-3.7.0.jar": {
       "authority": "distribution-pom-resolution-and-byte-match",
-      "coordinate": "org.codehaus.plexus:plexus-utils:jar::3.6.2",
-      "sha256": "7c2cdf8b4a02a2ee3f0514b8d74ad5eb6e2365eeb073a5cabd6f2d61d8f871df"
+      "coordinate": "org.codehaus.plexus:plexus-utils:jar::3.7.0",
+      "sha256": "89f182529e4919ff6206481b42a6f36984ef8368c2c9fbb2f0b729d72cbe0c2b"
     },
     "lib/slf4j-api-2.0.20.jar": {
       "authority": "distribution-pom-resolution-and-byte-match",
@@ -257,9 +257,9 @@
     }
   },
   "distribution_package": {
-    "coordinate": "org.apache.maven:apache-maven:pom::3.10.1",
-    "sha256": "082f1e143269728b02e284a91de7b8686e4c5718a408c71a018449a9fa026300",
-    "source": "https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.10.1/apache-maven-3.10.1.pom"
+    "coordinate": "org.apache.maven:apache-maven:pom::3.10.3",
+    "sha256": "5c0a8b707a38794f973b5080ba8d45d859c7a28772e7a239ddc5f646384598bb",
+    "source": "https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.10.3/apache-maven-3.10.3.pom"
   },
   "inventory": {
     "agents": [
@@ -338,6 +338,7 @@
       "commons-io:commons-io:jar::2.21.0",
       "commons-io:commons-io:jar::2.22.0",
       "commons-logging:commons-logging:jar::1.3.5",
+      "commons-logging:commons-logging:jar::1.4.0",
       "eu.maveniverse.maven.domtrip:domtrip-core:jar::1.5.1",
       "eu.maveniverse.maven.domtrip:domtrip-maven:jar::1.5.1",
       "io.micrometer:micrometer-commons:jar::1.18.0",
@@ -409,16 +410,16 @@
       "org.apache.maven.reporting:maven-reporting-api:jar::4.0.0",
       "org.apache.maven.reporting:maven-reporting-exec:jar::2.0.1",
       "org.apache.maven.reporting:maven-reporting-impl:jar::4.0.0",
-      "org.apache.maven.resolver:maven-resolver-api:jar::2.0.25",
-      "org.apache.maven.resolver:maven-resolver-connector-basic:jar::2.0.25",
-      "org.apache.maven.resolver:maven-resolver-impl:jar::2.0.25",
-      "org.apache.maven.resolver:maven-resolver-named-locks:jar::2.0.25",
-      "org.apache.maven.resolver:maven-resolver-spi:jar::2.0.25",
-      "org.apache.maven.resolver:maven-resolver-transport-apache:jar::2.0.25",
-      "org.apache.maven.resolver:maven-resolver-transport-file:jar::2.0.25",
+      "org.apache.maven.resolver:maven-resolver-api:jar::2.0.27",
+      "org.apache.maven.resolver:maven-resolver-connector-basic:jar::2.0.27",
+      "org.apache.maven.resolver:maven-resolver-impl:jar::2.0.27",
+      "org.apache.maven.resolver:maven-resolver-named-locks:jar::2.0.27",
+      "org.apache.maven.resolver:maven-resolver-spi:jar::2.0.27",
+      "org.apache.maven.resolver:maven-resolver-transport-apache:jar::2.0.27",
+      "org.apache.maven.resolver:maven-resolver-transport-file:jar::2.0.27",
       "org.apache.maven.resolver:maven-resolver-transport-wagon:jar::1.4.1",
-      "org.apache.maven.resolver:maven-resolver-transport-wagon:jar::2.0.25",
-      "org.apache.maven.resolver:maven-resolver-util:jar::2.0.25",
+      "org.apache.maven.resolver:maven-resolver-transport-wagon:jar::2.0.27",
+      "org.apache.maven.resolver:maven-resolver-util:jar::2.0.27",
       "org.apache.maven.shared:file-management:jar::3.2.0",
       "org.apache.maven.shared:maven-artifact-transfer:jar::0.13.1",
       "org.apache.maven.shared:maven-common-artifact-filters:jar::3.4.0",
@@ -449,30 +450,30 @@
       "org.apache.maven.wagon:wagon-http-shared:jar::3.5.3",
       "org.apache.maven.wagon:wagon-http:jar::3.5.3",
       "org.apache.maven.wagon:wagon-provider-api:jar::3.5.3",
-      "org.apache.maven:apache-maven:pom::3.10.1",
+      "org.apache.maven:apache-maven:pom::3.10.3",
       "org.apache.maven:maven-archiver:jar::3.6.2",
       "org.apache.maven:maven-archiver:jar::3.6.6",
-      "org.apache.maven:maven-artifact:jar::3.10.1",
-      "org.apache.maven:maven-builder-support:jar::3.10.1",
-      "org.apache.maven:maven-compat:jar::3.10.1",
-      "org.apache.maven:maven-core:jar::3.10.1",
-      "org.apache.maven:maven-embedder:jar::3.10.1",
-      "org.apache.maven:maven-jline:jar::3.10.1",
-      "org.apache.maven:maven-model-builder:jar::3.10.1",
-      "org.apache.maven:maven-model:jar::3.10.1",
-      "org.apache.maven:maven-plugin-api:jar::3.10.1",
-      "org.apache.maven:maven-repository-metadata:jar::3.10.1",
-      "org.apache.maven:maven-resolver-provider:jar::3.10.1",
-      "org.apache.maven:maven-settings-builder:jar::3.10.1",
-      "org.apache.maven:maven-settings:jar::3.10.1",
-      "org.apache.maven:maven-slf4j-provider:jar::3.10.1",
+      "org.apache.maven:maven-artifact:jar::3.10.3",
+      "org.apache.maven:maven-builder-support:jar::3.10.3",
+      "org.apache.maven:maven-compat:jar::3.10.3",
+      "org.apache.maven:maven-core:jar::3.10.3",
+      "org.apache.maven:maven-embedder:jar::3.10.3",
+      "org.apache.maven:maven-jline:jar::3.10.3",
+      "org.apache.maven:maven-model-builder:jar::3.10.3",
+      "org.apache.maven:maven-model:jar::3.10.3",
+      "org.apache.maven:maven-plugin-api:jar::3.10.3",
+      "org.apache.maven:maven-repository-metadata:jar::3.10.3",
+      "org.apache.maven:maven-resolver-provider:jar::3.10.3",
+      "org.apache.maven:maven-settings-builder:jar::3.10.3",
+      "org.apache.maven:maven-settings:jar::3.10.3",
+      "org.apache.maven:maven-slf4j-provider:jar::3.10.3",
       "org.apache.velocity.tools:velocity-tools-generic:jar::3.1",
       "org.apache.velocity:velocity-engine-core:jar::2.4.1",
       "org.codehaus.plexus:plexus-archiver:jar::4.11.0",
       "org.codehaus.plexus:plexus-archiver:jar::4.12.0",
       "org.codehaus.plexus:plexus-build-api:jar::1.2.0",
       "org.codehaus.plexus:plexus-cipher:jar::2.0",
-      "org.codehaus.plexus:plexus-classworlds:jar::2.12.1",
+      "org.codehaus.plexus:plexus-classworlds:jar::2.12.2",
       "org.codehaus.plexus:plexus-compiler-api:jar::2.17.0",
       "org.codehaus.plexus:plexus-compiler-javac:jar::2.17.0",
       "org.codehaus.plexus:plexus-compiler-manager:jar::2.17.0",
@@ -482,13 +483,13 @@
       "org.codehaus.plexus:plexus-interactivity-api:jar::1.5.1",
       "org.codehaus.plexus:plexus-interpolation:jar::1.27",
       "org.codehaus.plexus:plexus-interpolation:jar::1.29",
-      "org.codehaus.plexus:plexus-interpolation:jar::1.30.0",
+      "org.codehaus.plexus:plexus-interpolation:jar::1.30.1",
       "org.codehaus.plexus:plexus-io:jar::3.6.0",
       "org.codehaus.plexus:plexus-java:jar::1.5.2",
       "org.codehaus.plexus:plexus-java:jar::1.6.0",
       "org.codehaus.plexus:plexus-sec-dispatcher:jar::2.0",
       "org.codehaus.plexus:plexus-utils:jar::3.6.1",
-      "org.codehaus.plexus:plexus-utils:jar::3.6.2",
+      "org.codehaus.plexus:plexus-utils:jar::3.7.0",
       "org.codehaus.plexus:plexus-utils:jar::4.0.3",
       "org.codehaus.plexus:plexus-velocity:jar::2.2.0",
       "org.codehaus.plexus:plexus-velocity:jar::2.3.0",
@@ -534,7 +535,6 @@
       "org.ow2.asm:asm:jar::9.11.1",
       "org.ow2.asm:asm:jar::9.7",
       "org.ow2.asm:asm:jar::9.9.1",
-      "org.slf4j:jcl-over-slf4j:jar::2.0.20",
       "org.slf4j:slf4j-api:jar::2.0.20",
       "org.sonatype.plexus:plexus-build-api:jar::0.0.7",
       "org.springframework.boot:spring-boot-buildpack-platform:jar::4.2.0",
@@ -1213,6 +1213,6 @@
       ]
     }
   },
-  "maven": "3.10.1",
+  "maven": "3.10.3",
   "schema": 2
 }

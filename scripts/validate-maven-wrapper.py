@@ -9,8 +9,12 @@ from urllib.parse import urlparse
 
 PROPERTIES = Path(".mvn/wrapper/maven-wrapper.properties")
 DOCKERFILE = Path("Dockerfile")
-EXPECTED_ARCHIVE = "apache-maven-3.10.1-bin.zip"
-EXPECTED_SHA256 = "9c1ef9174ef250a5009ed0dec97cbe8699acf7479add4e62bf7b0ea791c0adb5"
+EXPECTED_ARCHIVE = "apache-maven-3.10.3-bin.zip"
+EXPECTED_DISTRIBUTION_URL = (
+    "https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.10.3/"
+    + EXPECTED_ARCHIVE
+)
+EXPECTED_SHA256 = "2de8fb0ea3128cf57d070602a2aa05821647943e1e09bd36f29eb1f7b2bd935d"
 SHA256 = re.compile(r"^[0-9a-fA-F]{64}$")
 BUILDER_UNZIP_INSTALL = """RUN apt-get -o APT::Update::Error-Mode=any update \\
     && apt-get install --no-install-recommends --no-remove -y unzip libssl3 libc-bin libc6 locales \\
@@ -42,10 +46,9 @@ def validate(path=PROPERTIES):
 
     if urlparse(distribution_url).scheme != "https":
         violations.append("distributionUrl must use HTTPS")
-    archive = urlparse(distribution_url).path.rsplit("/", 1)[-1]
-    if archive != EXPECTED_ARCHIVE:
+    if distribution_url != EXPECTED_DISTRIBUTION_URL:
         violations.append(
-            f"distributionUrl must select the reviewed archive {EXPECTED_ARCHIVE}"
+            f"distributionUrl must select the reviewed archive {EXPECTED_ARCHIVE} from Maven Central"
         )
     if not SHA256.fullmatch(checksum):
         violations.append(
