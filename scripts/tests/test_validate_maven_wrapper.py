@@ -5,6 +5,7 @@ from pathlib import Path
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "validate-maven-wrapper.py"
+LAUNCHER = SCRIPT.parents[1] / "mvnw"
 SPEC = importlib.util.spec_from_file_location("validate_maven_wrapper", SCRIPT)
 VALIDATOR = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(VALIDATOR)
@@ -34,6 +35,17 @@ class MavenWrapperPolicyTest(unittest.TestCase):
 
     def test_accepts_reviewed_distribution_and_checksum(self):
         self.assertEqual([], self.validate(self.valid_properties()))
+
+    def test_unix_launcher_pins_the_same_url_and_digest(self):
+        source = LAUNCHER.read_text(encoding="utf-8")
+        self.assertEqual([], VALIDATOR.validate_unix_launcher(LAUNCHER))
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "mvnw"
+            for name, pin in (("reviewedDistributionUrl", VALIDATOR.EXPECTED_DISTRIBUTION_URL),
+                              ("reviewedDistributionSha256", VALIDATOR.EXPECTED_SHA256)):
+                with self.subTest(name=name):
+                    path.write_text(source.replace(pin, "unexpected"), encoding="utf-8")
+                    self.assertIn(name, " ".join(VALIDATOR.validate_unix_launcher(path)))
 
     def test_rejects_missing_or_blank_checksum(self):
         missing = self.valid_properties().replace(
