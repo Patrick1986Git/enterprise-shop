@@ -290,7 +290,7 @@
     },
     "components": [
       "aopalliance:aopalliance:jar::1.0",
-      "com.fasterxml.jackson.core:jackson-annotations:jar::2.22",
+      "com.fasterxml.jackson.core:jackson-annotations:jar::2.23",
       "com.github.cliftonlabs:json-simple:jar::3.0.2",
       "com.github.javaparser:javaparser-core:jar::3.28.2",
       "com.github.luben:zstd-jni:jar::1.5.7-6",
@@ -549,8 +549,8 @@
       "org.tukaani:xz:jar::1.11",
       "org.tukaani:xz:jar::1.12",
       "org.vafer:jdependency:jar::2.10",
-      "tools.jackson.core:jackson-core:jar::3.2.4",
-      "tools.jackson.core:jackson-databind:jar::3.2.4"
+      "tools.jackson.core:jackson-core:jar::3.3.0",
+      "tools.jackson.core:jackson-databind:jar::3.3.0"
     ],
     "model_plugins": [
       "org.apache.maven.plugins:maven-clean-plugin:3.5.0",
@@ -1088,7 +1088,7 @@
       },
       "org.springframework.boot:spring-boot-maven-plugin:4.2.0": {
         "realm": [
-          "com.fasterxml.jackson.core:jackson-annotations:jar::2.22",
+          "com.fasterxml.jackson.core:jackson-annotations:jar::2.23",
           "com.google.code.findbugs:jsr305:jar::3.0.2",
           "commons-codec:commons-codec:jar::1.17.1",
           "commons-io:commons-io:jar::2.16.1",
@@ -1122,11 +1122,11 @@
           "org.springframework:spring-expression:jar::7.1.0",
           "org.tomlj:tomlj:jar::1.0.0",
           "org.vafer:jdependency:jar::2.10",
-          "tools.jackson.core:jackson-core:jar::3.2.4",
-          "tools.jackson.core:jackson-databind:jar::3.2.4"
+          "tools.jackson.core:jackson-core:jar::3.3.0",
+          "tools.jackson.core:jackson-databind:jar::3.3.0"
         ],
         "resolved": [
-          "com.fasterxml.jackson.core:jackson-annotations:jar::2.22",
+          "com.fasterxml.jackson.core:jackson-annotations:jar::2.23",
           "com.google.code.findbugs:jsr305:jar::3.0.2",
           "commons-codec:commons-codec:jar::1.17.1",
           "commons-io:commons-io:jar::2.16.1",
@@ -1163,8 +1163,8 @@
           "org.springframework:spring-expression:jar::7.1.0",
           "org.tomlj:tomlj:jar::1.0.0",
           "org.vafer:jdependency:jar::2.10",
-          "tools.jackson.core:jackson-core:jar::3.2.4",
-          "tools.jackson.core:jackson-databind:jar::3.2.4"
+          "tools.jackson.core:jackson-core:jar::3.3.0",
+          "tools.jackson.core:jackson-databind:jar::3.3.0"
         ]
       }
     },
