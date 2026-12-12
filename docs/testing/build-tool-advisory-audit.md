@@ -113,6 +113,12 @@ The full scan still reports vulnerabilities. Policy success means **no blocking 
 
 The execution-aware collector completed a fresh local Java 21 `clean verify`: 1,151 Surefire tests and 325 Failsafe PostgreSQL/Testcontainers tests, no failures/errors/skips. Compiler-warning policy passed. JaCoCo remained exactly 3,958 covered / 342 missed lines and 1,079 covered / 194 missed branches, satisfying the unchanged baseline. These local results do not substitute for hosted exact-final-head verification. PR #458 remains draft even if all hosted checks pass; no merge, auto-merge, or ready-for-review transition is authorized.
 
+## Spring Boot 4.2.0 Jackson plugin dependencies
+
+The Spring Boot Maven Plugin receives Jackson Databind through `spring-boot-buildpack-platform`. The repository overrides `tools.jackson.core:jackson-core` and `tools.jackson.core:jackson-databind` together at 3.3.0. Databind resolves `com.fasterxml.jackson.core:jackson-annotations:2.23` transitively from its upstream BOM. Maven selects one version of each artifact in the Boot plugin's 39 resolved identities and 36 realm members. [Boot buildpack POM](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-buildpack-platform/4.2.0/spring-boot-buildpack-platform-4.2.0.pom) · [Jackson 3.3 release](https://github.com/FasterXML/jackson/wiki/Jackson-Release-3.3) · [Jackson 3.3.0 BOM](https://repo.maven.apache.org/maven2/tools/jackson/jackson-bom/3.3.0/jackson-bom-3.3.0.pom)
+
+Maven's execution receipts place the three Jackson artifacts in the build-tool advisory scope. The application still resolves the Jackson 2 BOM at 2.21.9 and the Jackson 3 BOM at 3.1.9. Compare the normalized [Maven dependency snapshots](./maven-dependency-snapshots.md) and the repackaged JAR's nested libraries when reviewing future plugin upgrades.
+
 ## Ownership and remaining gaps
 
 [Container-security documentation](../operations/container-security.md#maven-build-tool-advisory-boundary) owns reproduction commands, scan policy, PR/scheduled trust boundaries, and reviewed contract updates. [Testing strategy](strategy.md#maven-build-tool-security-tests) owns regression and collector compilation boundaries. The existing `build` job reuses one verification lifecycle and uploads `build-tool-security-evidence` even on failure; weekly protected-master and manual selected-ref regeneration use the same vulnerability authority and cache model.

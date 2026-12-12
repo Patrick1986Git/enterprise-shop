@@ -58,6 +58,24 @@ class BuildToolInventoryTest(unittest.TestCase):
             self.assertIn(f'{g}:{a}:jar::{v}', graph['realm'])
             self.assertLessEqual(set(graph['realm']), set(graph['resolved']))
 
+    def test_spring_boot_plugin_requires_coordinated_jackson_versions(self):
+        root = 'org.springframework.boot:spring-boot-maven-plugin:4.2.0'
+        versions = {
+            'tools.jackson.core:jackson-core': ('3.3.0', '3.2.4'),
+            'tools.jackson.core:jackson-databind': ('3.3.0', '3.2.4'),
+            'com.fasterxml.jackson.core:jackson-annotations': ('2.23', '2.22'),
+        }
+        expected = [f'{artifact}:jar::{reviewed}' for artifact, (reviewed, _) in versions.items()]
+        for kind in ('resolved', 'realm'):
+            graph = self.contract['inventory']['plugins'][root][kind]
+            self.assertCountEqual(expected, [value for value in graph if value.split(':')[1].startswith('jackson-')])
+            for artifact, (reviewed, superseded) in versions.items():
+                changed = copy.deepcopy(self.contract['inventory'])
+                index = graph.index(f'{artifact}:jar::{reviewed}')
+                changed['plugins'][root][kind][index] = f'{artifact}:jar::{superseded}'
+                with self.subTest(kind=kind, artifact=artifact), self.assertRaisesRegex(ValueError, 'graph changed'):
+                    INVENTORY.validate_inventory(changed, self.contract)
+
     def test_required_processors_and_every_resolved_processor_component_are_owned(self):
         current = self.contract['inventory']
         self.assertEqual({'org.mapstruct:mapstruct-processor:jar::1.6.3',
