@@ -100,7 +100,7 @@ class CodeQLWorkflowPolicyTest(unittest.TestCase):
         self.assertTrue(any(diagnostic in error for error in errors), errors)
 
     def test_reviewed_dual_language_workflow_passes(self):
-        reviewed_sha = "6f2ac81f5cd81fe351a197ba0b00d91d03cd2aee"
+        reviewed_sha = "819595899d1cfe1cc8699600736abce75d59edb3"
         self.assertEqual(reviewed_sha, POLICY.CODEQL_SHA)
         references = [reference for _, reference, _, _ in POLICY.action_references(
             SCRIPT.parents[1] / ".github/workflows/codeql.yml"
@@ -111,6 +111,8 @@ class CodeQLWorkflowPolicyTest(unittest.TestCase):
 
     def test_previous_codeql_releases_are_no_longer_reviewed(self):
         for previous_sha in (
+            "915412ff23e8b7659517e607487dbeae018f2934",
+            "6f2ac81f5cd81fe351a197ba0b00d91d03cd2aee",
             "24c54180a607b1449ed407dd24f251e4e9147c8d",
             "2892aa5e19bbd11bc0cff5427e3b750a04d9e3c2",
         ):
@@ -127,7 +129,7 @@ class CodeQLWorkflowPolicyTest(unittest.TestCase):
                                             for error in errors), errors)
 
     def test_mutable_and_short_codeql_references_are_rejected(self):
-        for revision in ("v4", "v4.39.0", "main", POLICY.CODEQL_SHA[:7]):
+        for revision in ("v4", "v4.39.6", "main", POLICY.CODEQL_SHA[:7]):
             for action in ("init", "analyze"):
                 with self.subTest(revision=revision, action=action):
                     self.reject(f"github/codeql-action/{action}@{POLICY.CODEQL_SHA}",
@@ -139,6 +141,12 @@ class CodeQLWorkflowPolicyTest(unittest.TestCase):
                 with self.subTest(revision=revision, action=action):
                     self.reject(f"github/codeql-action/{action}@{POLICY.CODEQL_SHA}",
                                 f"github/codeql-action/{action}@{revision}", "reviewed action")
+
+    def test_java_cannot_add_another_codeql_action(self):
+        step = "      - name: Retain Java CodeQL review evidence\n"
+        extra = ("      - name: Extra CodeQL analyze\n"
+                 "        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934\n\n")
+        self.reject(step, extra + step, "CodeQL java-kotlin must retain reviewed action")
 
     def test_language_jobs_cannot_be_reordered(self):
         java, python = self.workflow.split("  analyze-python:\n", 1)

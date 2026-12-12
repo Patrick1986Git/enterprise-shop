@@ -68,7 +68,7 @@ JAVA21_CHECKS = (
     "printf '%s\\n' \"$runtime\" \"$compiler\"",
     """[[ "$runtime" == 'openjdk version "21.'* && "$compiler" == 'javac 21.'* ]]""",
 )
-CODEQL_SHA = "6f2ac81f5cd81fe351a197ba0b00d91d03cd2aee"
+CODEQL_SHA = "819595899d1cfe1cc8699600736abce75d59edb3"
 CODEQL_JOB = re.compile(
     r"(?ms)^  (?P<id>analyze(?:-python)?):\s*$\n(?P<body>.*?)(?=^  [A-Za-z0-9_-]+:\s*$|\Z)"
 )
@@ -91,6 +91,7 @@ def validate_codeql_workflow(path):
     job_ids = re.findall(r"(?m)^  ([A-Za-z0-9_-]+):\s*$", contents.split("jobs:\n", 1)[-1])
     if len(matches) != 2 or job_ids != ["analyze", "analyze-python"]:
         errors.append("CodeQL requires independent Java/Kotlin and Python jobs")
+    reviewed_actions = [f"github/codeql-action/{action}@{CODEQL_SHA}" for action in ("init", "analyze")]
     for job_id, body in jobs.items():
         language = "python" if job_id == "analyze-python" else "java-kotlin"
         mode = "none" if language == "python" else "manual"
@@ -99,10 +100,10 @@ def validate_codeql_workflow(path):
                     "    permissions:\n      contents: read\n      security-events: write\n",
                     "          persist-credentials: false\n",
                     "          ref: ${{ github.event_name == 'schedule' && 'master' || "
-                    "github.event.pull_request.head.sha || github.ref }}\n",
-                    f"uses: github/codeql-action/init@{CODEQL_SHA}",
-                    f"uses: github/codeql-action/analyze@{CODEQL_SHA}")
-        if any(item not in body for item in required):
+                    "github.event.pull_request.head.sha || github.ref }}\n")
+        step_actions = [fields.get("uses") or "" for fields, _ in workflow_steps(body)]
+        codeql_actions = [action for action in step_actions if action.lower().startswith("github/codeql-action/")]
+        if codeql_actions != reviewed_actions or any(item not in body for item in required):
             errors.append(f"CodeQL {language} must retain reviewed action, mode, queries, permissions and checkout")
         if re.search(r"(?m)^\s+(?:if|needs|container|services|secrets):", body):
             errors.append(f"CodeQL {language} must remain unconditional and isolated")
