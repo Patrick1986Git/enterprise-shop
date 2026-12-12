@@ -8,6 +8,7 @@ from urllib.parse import urlparse
 
 
 PROPERTIES = Path(".mvn/wrapper/maven-wrapper.properties")
+UNIX_LAUNCHER = Path("mvnw")
 DOCKERFILE = Path("Dockerfile")
 EXPECTED_ARCHIVE = "apache-maven-3.10.3-bin.zip"
 EXPECTED_DISTRIBUTION_URL = (
@@ -77,8 +78,25 @@ def validate_dockerfile(path=DOCKERFILE):
     return []
 
 
+def validate_unix_launcher(path=UNIX_LAUNCHER):
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError as error:
+        return [str(error)]
+
+    pins = {
+        "reviewedDistributionUrl": EXPECTED_DISTRIBUTION_URL,
+        "reviewedDistributionSha256": EXPECTED_SHA256,
+    }
+    return [
+        f"{path} must require the reviewed {name} pin"
+        for name, value in pins.items()
+        if [line for line in lines if line.startswith(f"{name}=")] != [f"{name}='{value}'"]
+    ]
+
+
 def main():
-    violations = validate() + validate_dockerfile()
+    violations = validate() + validate_unix_launcher() + validate_dockerfile()
     if violations:
         print("Maven Wrapper integrity policy violations:", file=sys.stderr)
         for violation in violations:
