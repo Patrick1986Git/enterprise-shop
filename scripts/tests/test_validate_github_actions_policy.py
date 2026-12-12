@@ -10,8 +10,12 @@ POLICY = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(POLICY)
 SHA = "0123456789abcdef0123456789abcdef01234567"
 DEPENDENCY_REVIEW_SHA = "bbc44d14a204704ccc493733616cd1e93a0321ec"
-SETUP_JAVA_SHA = "b843ebf9b913146b38da2eaa7aeddf76074ae1ad"
-PREVIOUS_SETUP_JAVA_SHA = "de7274f081f381c8f8158605e0321c36c376e2e6"
+SETUP_JAVA_SHA = "d1374f8ac74474200d16ef8ecee22c7ae7a51880"
+UNREVIEWED_SETUP_JAVA_REVISIONS = (
+    "b843ebf9b913146b38da2eaa7aeddf76074ae1ad",
+    "de7274f081f381c8f8158605e0321c36c376e2e6",
+    SHA, "v6.1.0", "v6.3.0", "main", SETUP_JAVA_SHA[:7],
+)
 
 
 class MavenSnapshotWorkflowPolicyTest(unittest.TestCase):
@@ -59,6 +63,44 @@ class MavenSnapshotWorkflowPolicyTest(unittest.TestCase):
         self.reject(command, command + "\n          printf '%s\\n' review-probe", "reviewed collection commands")
         self.reject("-DincludeScope=test", "-DincludeScope=runtime", "reviewed collection commands")
         self.reject("-DoutputType=json", "-DoutputType=text", "reviewed collection commands")
+
+    def test_java_setup_rejects_unreviewed_references(self):
+        for revision in UNREVIEWED_SETUP_JAVA_REVISIONS:
+            with self.subTest(revision=revision):
+                self.reject(f"actions/setup-java@{SETUP_JAVA_SHA}", f"actions/setup-java@{revision}",
+                            "reviewed checkout, Java 21")
+
+    def test_java_setup_rejects_unreviewed_inputs(self):
+        for before, after in (
+            ("distribution: temurin", "distribution: zulu"),
+            ("java-version: '21'", "java-version: '25'"),
+            ("          problem-matcher: true\n", ""),
+            ("problem-matcher: true", "problem-matcher: false"),
+            ("problem-matcher: true", "problem-matcher: ${{ true }}"),
+            ("problem-matcher: true", "problem-matcher: true\n          java-package: jre"),
+            ("problem-matcher: true", "problem-matcher: true\n          cache: maven"),
+            ("problem-matcher: true", "problem-matcher: true\n          set-default: false"),
+            ("      - name: Set up Java 21\n", "      - name: Set up Java 21\n        if: false\n"),
+        ):
+            with self.subTest(setting=after):
+                self.reject(before, after, "reviewed checkout, Java 21")
+
+    def test_java_setup_and_readback_precede_collection(self):
+        setup = self.workflow.index("      - name: Set up Java 21\n")
+        wrapper = self.workflow.index("      - name: Check Maven Wrapper integrity\n")
+        collect = self.workflow.index("      - name: Collect and reconcile Maven project dependencies\n")
+        java_step = self.workflow[setup:wrapper]
+        wrapper_step = self.workflow[wrapper:collect]
+        for change, replacement in (
+            ("missing", wrapper_step),
+            ("duplicated", java_step + java_step + wrapper_step),
+            ("reordered", wrapper_step + java_step),
+        ):
+            with self.subTest(change=change):
+                self.reject(java_step + wrapper_step, replacement, "reviewed checkout, Java 21")
+        for command in POLICY.JAVA21_CHECKS[1:]:
+            with self.subTest(command=command):
+                self.reject(f"          {command}\n", "", "reviewed collection commands")
 
     def test_rejects_changes_to_job_guard_and_provenance(self):
         for before, after, diagnostic in (
@@ -187,7 +229,7 @@ class CodeQLWorkflowPolicyTest(unittest.TestCase):
                 self.reject(before, "removed: true", "full Java 21 Maven verification")
 
     def test_java_setup_rejects_unreviewed_references(self):
-        for revision in (PREVIOUS_SETUP_JAVA_SHA, SHA, "v6.1.0", "main", SETUP_JAVA_SHA[:7]):
+        for revision in UNREVIEWED_SETUP_JAVA_REVISIONS:
             with self.subTest(revision=revision):
                 self.reject(f"actions/setup-java@{SETUP_JAVA_SHA}",
                             f"actions/setup-java@{revision}", "reviewed unconditional Temurin Java 21 setup")
@@ -199,6 +241,9 @@ class CodeQLWorkflowPolicyTest(unittest.TestCase):
             ("          cache: maven", "          java-package: jre"),
             ("          cache: maven\n", ""),
             ("          cache: maven\n", "          cache: maven\n          mvn-plugin-repositories: custom\n"),
+            ("          problem-matcher: true\n", ""),
+            ("problem-matcher: true", "problem-matcher: false"),
+            ("problem-matcher: true", "problem-matcher: ${{ true }}"),
             ("        with:\n", "        if: false\n        with:\n"),
             ("        with:\n", "        continue-on-error: true\n        with:\n"),
         ):
@@ -394,10 +439,11 @@ class GitHubActionsPolicyTest(unittest.TestCase):
     def java21_steps(self, suite_name, *, maven_cache):
         setup = (
             "      - name: Set up Java 21\n"
-            f"        uses: actions/setup-java@{SETUP_JAVA_SHA} # v6.1.0\n"
+            f"        uses: actions/setup-java@{SETUP_JAVA_SHA} # v6.3.0\n"
             "        with:\n"
             "          distribution: temurin\n"
             "          java-version: '21'\n"
+            "          problem-matcher: true\n"
         )
         if maven_cache:
             setup += "          cache: maven\n"
@@ -559,6 +605,9 @@ class GitHubActionsPolicyTest(unittest.TestCase):
     def test_rejects_missing_java_setup(self):
         self.assert_rejects_java21_prerequisite(lambda setup, suite: suite)
 
+    def test_rejects_duplicate_java_setup(self):
+        self.assert_rejects_java21_prerequisite(lambda setup, suite: setup + setup + suite)
+
     def test_rejects_java_setup_after_policy_suite(self):
         self.assert_rejects_java21_prerequisite(lambda setup, suite: suite + setup)
 
@@ -569,7 +618,7 @@ class GitHubActionsPolicyTest(unittest.TestCase):
     def test_rejects_unreviewed_distribution_or_setup_action(self):
         self.assert_rejects_java21_prerequisite(
             lambda setup, suite: setup.replace("distribution: temurin", "distribution: zulu") + suite)
-        for revision in (PREVIOUS_SETUP_JAVA_SHA, SHA, "v6.1.0", "main", SETUP_JAVA_SHA[:7]):
+        for revision in UNREVIEWED_SETUP_JAVA_REVISIONS:
             with self.subTest(revision=revision):
                 self.assert_rejects_java21_prerequisite(
                     lambda setup, suite: setup.replace(SETUP_JAVA_SHA, revision) + suite)
@@ -593,10 +642,16 @@ class GitHubActionsPolicyTest(unittest.TestCase):
             return setup.rstrip() + "\n" + cache + "\n" + suite
 
         self.assert_rejects_java21_prerequisite(change_cache)
-        for setting in ("mvn-server-repository-origins", "mvn-plugin-repositories"):
+        for setting in ("mvn-server-repository-origins", "mvn-plugin-repositories", "mvn-mirrors"):
             with self.subTest(setting=setting):
                 self.assert_rejects_java21_prerequisite(
                     lambda setup, suite: setup.rstrip() + f"\n          {setting}: custom\n\n" + suite)
+
+    def test_rejects_missing_or_incorrect_java_problem_matcher(self):
+        for matcher in ("", "          problem-matcher: false\n", "          problem-matcher: ${{ true }}\n"):
+            with self.subTest(matcher=matcher):
+                self.assert_rejects_java21_prerequisite(
+                    lambda setup, suite: setup.replace("          problem-matcher: true\n", matcher) + suite)
 
     def test_rejects_missing_java_home_runtime_or_compiler_readback(self):
         for readback in POLICY.JAVA21_CHECKS[1:]:

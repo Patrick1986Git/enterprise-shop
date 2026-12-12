@@ -57,7 +57,7 @@ PAGES_JOB = re.compile(
 TRIVY_PRODUCER_JOB = re.compile(
     r"(?ms)^  trivy-candidate:\s*$\n(?P<body>.*?)(?=^  [A-Za-z0-9_-]+:\s*$|\Z)"
 )
-JAVA21_SETUP = "actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad"
+JAVA21_SETUP = "actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880"
 FULL_POLICY_SUITE = "python -m unittest discover -s scripts/tests -p 'test_*.py'"
 JAVA21_CHECKS = (
     "set -euo pipefail",
@@ -255,7 +255,8 @@ def java21_precedes_step(body, step_name, *, maven_cache, commands=()):
         rf"        uses: {re.escape(JAVA21_SETUP)}(?:[ \t]+#[^\n]*)?\n"
         r"        with:\n"
         r"          distribution: temurin\n"
-        r"          java-version: '21'"
+        r"          java-version: '21'\n"
+        r"          problem-matcher: true"
         + (r"\n          cache: maven" if maven_cache else "")
     )
     readback = [
@@ -450,7 +451,8 @@ def validate_maven_snapshot_workflow(contents):
     expected_steps = [
         ({"uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", "with": ""},
          {"persist-credentials": "false", "ref": TRIVY_SOURCE_REF}),
-        ({"uses": JAVA21_SETUP, "with": ""}, {"distribution": "temurin", "java-version": "21"}),
+        ({"uses": JAVA21_SETUP, "with": ""},
+         {"distribution": "temurin", "java-version": "21", "problem-matcher": "true"}),
         ({"run": "python scripts/validate-maven-wrapper.py"}, {}),
         ({"env": "", "run": "|"}, {}),
         ({"id": "evidence", "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9", "with": ""},
@@ -471,7 +473,7 @@ def validate_maven_snapshot_workflow(contents):
 
     blocks[3], _, command_block = blocks[3].partition("\n        run: |\n")
     commands = (
-        "set -euo pipefail",
+        *JAVA21_CHECKS,
         'dir="$RUNNER_TEMP/maven-dependency-snapshot"',
         'mkdir "$dir"',
         "./mvnw -B -ntp validate dependency:tree -Dverbose=true -DoutputType=text -Dtokens=standard \\",
