@@ -113,6 +113,30 @@ The full scan still reports vulnerabilities. Policy success means **no blocking 
 
 The execution-aware collector completed a fresh local Java 21 `clean verify`: 1,151 Surefire tests and 325 Failsafe PostgreSQL/Testcontainers tests, no failures/errors/skips. Compiler-warning policy passed. JaCoCo remained exactly 3,958 covered / 342 missed lines and 1,079 covered / 194 missed branches, satisfying the unchanged baseline. These local results do not substitute for hosted exact-final-head verification. PR #458 remains draft even if all hosted checks pass; no merge, auto-merge, or ready-for-review transition is authorized.
 
+## Plexus Utils plugin overrides
+
+Plexus Utils 4.3.0 is selected for Dependency 3.11.0, Install and Deploy 3.2.0, Resources 3.5.0, JaCoCo 0.8.16 and Spring Boot 4.2.0. Each resolves and has exactly one Plexus Utils artifact in its plugin realm. The reviewed graph changes only these six resolved and realm identities. The former 3.6.1 component drops out of the inventory. Clean, Compiler, Enforcer, Jar and Site still require 4.0.3. Maven 3.10.3 retains the byte-matched 3.7.0 JAR in its 51-JAR distribution. Both plugin versions and the distribution version are outside the reviewed HIGH/CRITICAL ranges. CVE-2025-67030 affects versions below 3.6.1 on the 3.x line and versions from 4.0.0 up to 4.0.3, exclusive. [GitHub advisory](https://github.com/advisories/GHSA-6fmv-xxpf-w3cw) · [4.3.0 immutable release source](https://github.com/codehaus-plexus/plexus-utils/tree/6fec6ff453dbccff09ddb6f958b2cd1fd7f10905) · [3.7.0 immutable release source](https://github.com/codehaus-plexus/plexus-utils/tree/02b48b9591b7bf94990eac5abbc721a4074972c0)
+
+Plexus Utils 4.x separates the XML classes into `plexus-xml`. The optional dependency in the Plexus Utils POM advances from `plexus-xml` 3.0.1 to 3.1.1. Maven continues to select the Dependency, Install and Deploy plugins' own `plexus-xml` 3.0.1 declarations. Spring Boot resolves `Xpp3Dom` from Maven's exported API and command-line utilities from its plugin realm. The buildpack metadata probe parsed JSON through the Boot realm with Jackson Core and Databind 3.3.0 and Jackson Annotations 2.23. The Resources probe verified main and test filtering, UTF-8, ISO-8859-1 properties and unfiltered binary bytes. JaCoCo's normal agent/report lifecycle and separate instrumentation and restoration exercised the file filters. Install and Deploy probes used a synthetic artifact, an isolated local Maven repository and a task-owned file deployment repository. Those probes leave their production realms classified as resolved-only. [4.3.0 Central POM](https://repo.maven.apache.org/maven2/org/codehaus/plexus/plexus-utils/4.3.0/plexus-utils-4.3.0.pom)
+
+Java 21 bytecode inspection found no removed member descriptors on classes present in both lines. `MatchPattern`, `MatchPatterns` and `ReflectionValueExtractor` became final. The affected realms contain zero subclasses of those classes. A separate Boot realm probe confirmed that the legacy XML reader factory loses linkage when Plexus Utils 4.3.0 supplies the factory and the realm lacks `plexus-xml`. `Xpp3DomBuilder`, `Xpp3DomWriter` and `XmlStreamReader` are also unavailable in that realm. Boot's compiler configuration uses Maven's exported `Xpp3Dom`. The repository's Boot goals have no callers of the legacy XML factory or Maven Shade XML transformers.
+
+Clean 3.5.0 retains Plexus Utils 4.0.3. `GlobSelector` reads `DirectoryScanner.DEFAULTEXCLUDES` for filesets with `useDefaultExcludes=true`. Plexus Utils 4.1.0 removed `.gitignore` and `.cvsignore` from that list. Clean removed the ordinary output on both versions. The 4.0.3 fixture preserved both control files, and substituting 4.3.0 deleted them. Keep the explicit pin until a compatible Clean behavior is qualified. [Clean source](https://github.com/apache/maven-clean-plugin/blob/maven-clean-plugin-3.5.0/src/main/java/org/apache/maven/plugins/clean/GlobSelector.java) · [4.1.0 breaking change](https://github.com/codehaus-plexus/plexus-utils/releases/tag/plexus-utils-4.1.0)
+
+Run the Clean fileset fixture from the repository root with Java 21. The fixture uses its own build output and fileset. [Fixture POM](../../scripts/tests/fixtures/plexus-clean/clean-fileset.xml)
+
+```bash
+fixture=$(mktemp -d)
+cp scripts/tests/fixtures/plexus-clean/clean-fileset.xml "$fixture/clean-fileset.xml"
+mkdir "$fixture/clean-only" "$fixture/target"
+touch "$fixture/clean-only/.gitignore" "$fixture/clean-only/.cvsignore" \
+  "$fixture/clean-only/output" "$fixture/target/output"
+MAVEN_USER_HOME="$fixture/wrapper" ./mvnw -B -f "$fixture/clean-fileset.xml" \
+  "-Dmaven.repo.local=$fixture/repository" -Dqualification.plexusUtils=4.0.3 clean
+test -f "$fixture/clean-only/.gitignore" && test -f "$fixture/clean-only/.cvsignore" \
+  && test ! -e "$fixture/clean-only/output" && test ! -e "$fixture/target/output"
+```
+
 ## Spring Boot 4.2.0 Jackson plugin dependencies
 
 The Spring Boot Maven Plugin receives Jackson Databind through `spring-boot-buildpack-platform`. The repository overrides `tools.jackson.core:jackson-core` and `tools.jackson.core:jackson-databind` together at 3.3.0. Databind resolves `com.fasterxml.jackson.core:jackson-annotations:2.23` transitively from its upstream BOM. Maven selects one version of each artifact in the Boot plugin's 39 resolved identities and 36 realm members. [Boot buildpack POM](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-buildpack-platform/4.2.0/spring-boot-buildpack-platform-4.2.0.pom) · [Jackson 3.3 release](https://github.com/FasterXML/jackson/wiki/Jackson-Release-3.3) · [Jackson 3.3.0 BOM](https://repo.maven.apache.org/maven2/tools/jackson/jackson-bom/3.3.0/jackson-bom-3.3.0.pom)

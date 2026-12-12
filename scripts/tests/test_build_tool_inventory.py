@@ -6,6 +6,7 @@ import importlib.util
 import json
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 from unittest.mock import patch
@@ -14,6 +15,17 @@ SCRIPT = Path(__file__).parents[1] / 'build-tool-inventory.py'
 SPEC = importlib.util.spec_from_file_location('build_tool_inventory', SCRIPT)
 INVENTORY = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(INVENTORY)
+
+PLEXUS_UTILS = 'org.codehaus.plexus:plexus-utils:jar::'
+REVIEWED_PLEXUS_OVERRIDES = {
+    'maven-clean-plugin': ('4.0.3', '4.3.0'),
+    'maven-dependency-plugin': ('4.3.0', '4.0.3'),
+    'maven-deploy-plugin': ('4.3.0', '4.0.3'),
+    'maven-install-plugin': ('4.3.0', '4.0.3'),
+    'maven-resources-plugin': ('4.3.0', '3.6.1'),
+    'jacoco-maven-plugin': ('4.3.0', '3.6.1'),
+    'spring-boot-maven-plugin': ('4.3.0', '3.6.1'),
+}
 
 
 class BuildToolInventoryTest(unittest.TestCase):
@@ -87,17 +99,39 @@ class BuildToolInventoryTest(unittest.TestCase):
         self.assertEqual(INVENTORY.REQUIRED_PROCESSORS,
                          INVENTORY.processor_roots(self.processors(INVENTORY.REQUIRED_PROCESSORS)))
 
-    def test_security_remediations_are_owned_in_both_realms(self):
+    def test_beanutils_remediation_is_owned_in_both_realms(self):
         current = self.contract['inventory']
         for name in ('maven-site-plugin', 'maven-dependency-plugin'):
             roots = [k for k in current['plugins'] if k.split(':')[1] == name]
             self.assertEqual(1, len(roots))
             self.assertIn('commons-beanutils:commons-beanutils:jar::1.11.0',
                           current['plugins'][roots[0]]['realm'])
-            self.assertIn('org.codehaus.plexus:plexus-utils:jar::4.0.3',
-                          current['plugins'][roots[0]]['realm'])
         self.assertFalse(any(x.startswith('commons-beanutils:commons-beanutils:')
                              and x.endswith(':1.9.4') for x in current['components']))
+
+    def test_plexus_utils_overrides_match_reviewed_resolution_and_realms(self):
+        namespace = {'m': 'http://maven.apache.org/POM/4.0.0'}
+        pom = ET.parse(INVENTORY.ROOT / 'pom.xml')
+        overrides = {}
+        for plugin in pom.findall('m:build/m:pluginManagement/m:plugins/m:plugin', namespace):
+            for dependency in plugin.findall('m:dependencies/m:dependency', namespace):
+                if (dependency.findtext('m:groupId', namespaces=namespace) == 'org.codehaus.plexus'
+                        and dependency.findtext('m:artifactId', namespaces=namespace) == 'plexus-utils'):
+                    name = plugin.findtext('m:artifactId', namespaces=namespace)
+                    self.assertNotIn(name, overrides)
+                    overrides[name] = dependency.findtext('m:version', namespaces=namespace)
+        self.assertEqual({name: versions[0] for name, versions in REVIEWED_PLEXUS_OVERRIDES.items()},
+                         overrides)
+        expected = {**overrides, 'maven-compiler-plugin': '4.0.3', 'maven-enforcer-plugin': '4.0.3',
+                    'maven-jar-plugin': '4.0.3', 'maven-site-plugin': '4.0.3'}
+        inventory = self.contract['inventory']
+        for kind in ('resolved', 'realm'):
+            actual = {root.split(':')[1]: [item for item in graph[kind] if item.startswith(PLEXUS_UTILS)]
+                      for root, graph in inventory['plugins'].items()}
+            self.assertEqual({name: [PLEXUS_UTILS + version] for name, version in expected.items()},
+                             {name: members for name, members in actual.items() if members})
+        self.assertCountEqual([PLEXUS_UTILS + version for version in ('4.0.3', '4.3.0', '3.7.0')],
+                              [item for item in inventory['components'] if item.startswith(PLEXUS_UTILS)])
 
     def test_docker_execution_rejects_unreviewed_dependency_plugin_versions(self):
         for version in ('3.10.0', '3.12.0'):
@@ -109,15 +143,27 @@ class BuildToolInventoryTest(unittest.TestCase):
                     self.assertRaisesRegex(ValueError, 'Missing Docker direct plugin'):
                 INVENTORY.collect(self.directory, self.contract)
 
-    def test_changed_dependency_plugin_transitive_requires_review(self):
+    def test_unreviewed_plexus_utils_override_is_rejected_for_each_owner(self):
+        inventory = self.contract['inventory']
+        roots = {root.split(':')[1]: root for root in inventory['plugins']}
+        for name, (reviewed, superseded_or_incompatible) in REVIEWED_PLEXUS_OVERRIDES.items():
+            root = roots[name]
+            for kind in ('resolved', 'realm'):
+                for version in (superseded_or_incompatible, '4.2.0'):
+                    changed = copy.deepcopy(inventory)
+                    members = changed['plugins'][root][kind]
+                    members[members.index(PLEXUS_UTILS + reviewed)] = PLEXUS_UTILS + version
+                    with self.subTest(root=root, kind=kind, version=version), \
+                            self.assertRaisesRegex(ValueError, 'graph changed'):
+                        INVENTORY.validate_inventory(changed, self.contract)
+
+    def test_optional_plexus_xml_upgrade_cannot_silently_change_the_transitive_graph(self):
         root = 'org.apache.maven.plugins:maven-dependency-plugin:3.11.0'
         for kind in ('resolved', 'realm'):
             changed = copy.deepcopy(self.contract['inventory'])
-            intended = 'org.codehaus.plexus:plexus-utils:jar::4.0.3'
-            unreviewed = 'org.codehaus.plexus:plexus-utils:jar::4.0.4'
-            self.assertIn(intended, changed['plugins'][root][kind])
-            changed['plugins'][root][kind] = [unreviewed if value == intended else value
-                                             for value in changed['plugins'][root][kind]]
+            graph = changed['plugins'][root][kind]
+            graph[graph.index('org.codehaus.plexus:plexus-xml:jar::3.0.1')] = \
+                'org.codehaus.plexus:plexus-xml:jar::3.1.1'
             with self.subTest(kind=kind), self.assertRaisesRegex(ValueError, 'graph changed'):
                 INVENTORY.validate_inventory(changed, self.contract)
 
@@ -307,6 +353,9 @@ class BuildToolInventoryTest(unittest.TestCase):
         self.assertIn('com.google.inject:guice:jar:classes:5.1.0', coordinates)
         self.assertIn('jakarta.annotation:jakarta.annotation-api:jar::1.3.5', coordinates)
         self.assertIn('commons-logging:commons-logging:jar::1.4.0', coordinates)
+        self.assertEqual(PLEXUS_UTILS + '3.7.0', distribution['lib/plexus-utils-3.7.0.jar']['coordinate'])
+        self.assertEqual('89f182529e4919ff6206481b42a6f36984ef8368c2c9fbb2f0b729d72cbe0c2b',
+                         distribution['lib/plexus-utils-3.7.0.jar']['sha256'])
         self.assertEqual('org.codehaus.plexus:plexus-classworlds:jar::2.12.2',
                          distribution['boot/plexus-classworlds-2.12.2.jar']['coordinate'])
         self.assertNotIn('org.slf4j:jcl-over-slf4j:jar::2.0.20', coordinates)

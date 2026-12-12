@@ -80,6 +80,31 @@ class BuildToolExecutionScopeTest(unittest.TestCase):
         self.assertFalse(result['blocked'])
         self.assertEqual(1, len(result['resolved_only']))
 
+    def test_plexus_utils_upgrade_preserves_plugin_execution_ownership(self):
+        contract = INVENTORY.read_json(INVENTORY.CONTRACT)
+        inventory = contract['inventory']
+        graphs = inventory['plugins']
+        roots = {root.split(':')[1]: root for root in graphs}
+        verify_goals = {'maven-clean-plugin': 'clean', 'maven-enforcer-plugin': 'enforce',
+                        'jacoco-maven-plugin': 'prepare-agent', 'spring-boot-maven-plugin': 'repackage',
+                        'maven-resources-plugin': 'resources', 'maven-compiler-plugin': 'compile',
+                        'maven-surefire-plugin': 'test', 'maven-jar-plugin': 'jar',
+                        'maven-failsafe-plugin': 'integration-test'}
+        dependency = roots['maven-dependency-plugin']
+        executions = {'verify': [f'{roots[name]}:{goal}:default' for name, goal in verify_goals.items()],
+                      'docker': [dependency + ':go-offline:default-cli']}
+        actual = {'verify': {roots[name]: graphs[roots[name]] for name in verify_goals},
+                  'docker': {dependency: graphs[dependency]}}
+        distribution = {item['coordinate'] for item in contract['distribution'].values()}
+        scope = INVENTORY.execution_scope(inventory, executions, actual, distribution)
+        self.assertCountEqual([roots[name] for name in ('maven-install-plugin', 'maven-deploy-plugin',
+                                                       'maven-site-plugin')], scope['resolved_only_plugins'])
+        self.assertCountEqual(['3.7.0', '4.0.3', '4.3.0'],
+                              [item.rsplit(':', 1)[1] for item in scope['executed_components']
+                               if item.startswith('org.codehaus.plexus:plexus-utils:jar::')])
+        self.assertFalse(any(item.startswith('org.codehaus.plexus:plexus-utils:jar::')
+                             for item in scope['resolved_only_components']))
+
     def promote(self, mode, execution_id):
         before = copy.deepcopy(self.inventory)
         self.executions[mode].append(self.available + ':render:' + execution_id)
