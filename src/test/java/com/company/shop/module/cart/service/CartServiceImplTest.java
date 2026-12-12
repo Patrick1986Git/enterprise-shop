@@ -207,7 +207,7 @@ class CartServiceImplTest {
 		}
 
 		@Test
-		void shouldCreateCartWhenMissing() {
+		void addToCart_shouldCreateCartWhenMissing() {
 			User user = user();
 			Product product = product(4, 8);
 			AddToCartRequestDTO request = new AddToCartRequestDTO(product.getId(), 2);
@@ -496,7 +496,7 @@ class CartServiceImplTest {
 		}
 
 		@Test
-		void shouldCreateCartWhenMissing() {
+		void removeItem_shouldCreateCartWhenMissing() {
 			User user = user();
 			CartResponseDTO dto = cartResponse();
 
