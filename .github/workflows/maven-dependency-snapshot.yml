@@ -27,10 +27,11 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Set up Java 21
-        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '21'
+          problem-matcher: true
 
       - name: Check Maven Wrapper integrity
         run: python scripts/validate-maven-wrapper.py
@@ -41,6 +42,12 @@ jobs:
           HEAD_REPOSITORY_ID: ${{ github.event.pull_request.head.repo.id || github.repository_id }}
         run: |
           set -euo pipefail
+          test "$(command -v java)" -ef "$JAVA_HOME/bin/java"
+          test "$(command -v javac)" -ef "$JAVA_HOME/bin/javac"
+          runtime=$(java -version 2>&1)
+          compiler=$(javac -version 2>&1)
+          printf '%s\n' "$runtime" "$compiler"
+          [[ "$runtime" == 'openjdk version "21.'* && "$compiler" == 'javac 21.'* ]]
           dir="$RUNNER_TEMP/maven-dependency-snapshot"
           mkdir "$dir"
           ./mvnw -B -ntp validate dependency:tree -Dverbose=true -DoutputType=text -Dtokens=standard \
