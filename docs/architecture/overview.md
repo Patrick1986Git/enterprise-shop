@@ -5,9 +5,8 @@ defined in [Order and payment state-machine contract](./order-payment-state-mach
 
 ## Runtime stack
 
-Enterprise Shop is a Java 21 modular monolith. The [Maven build](../../pom.xml) owns declared versions, overrides, and build tooling. The [dependency snapshot guide](../testing/maven-dependency-snapshots.md) explains how to verify resolved project dependencies and packaged components.
+Enterprise Shop is a modular monolith built with Spring Boot. The [dependency snapshot guide](../testing/maven-dependency-snapshots.md) explains how to verify resolved project dependencies and packaged components.
 
-- Spring Boot 4.2.0
 - Spring Web MVC
 - Spring Security with stateless JWT authentication
 - Spring Data JPA / Hibernate
@@ -17,6 +16,23 @@ Enterprise Shop is a Java 21 modular monolith. The [Maven build](../../pom.xml) 
 - Spring Boot Actuator with Prometheus registry
 - Micrometer application metrics
 - Stripe integration for payment intent creation and webhook processing
+
+### Technology pins
+
+See the [documentation policy](../documentation-policy.md#documentation-consistency) for source ownership and refresh instructions.
+
+<!-- BEGIN MANAGED TECHNOLOGY PINS -->
+
+| Fact | Value | Source |
+| --- | --- | --- |
+| Spring Boot parent | `4.2.0` | [`pom.xml`](../../pom.xml) |
+| Java build version | `21` | [`pom.xml`](../../pom.xml) |
+| Maven Wrapper distribution | `3.10.3` | [`maven-wrapper.properties`](../../.mvn/wrapper/maven-wrapper.properties) |
+| PostgreSQL runtime base image reference | `postgres:18-alpine` | [`Dockerfile`](../../docker/postgres/Dockerfile) |
+| Reviewed Ryuk compiler | `Go 1.27.5` | [`candidate.json`](../../.github/security/ryuk/candidate.json) |
+| Reviewed gosu compiler | `Go 1.26.12` | [`candidate.json`](../../.github/security/gosu/candidate.json) |
+
+<!-- END MANAGED TECHNOLOGY PINS -->
 
 ## Application model
 

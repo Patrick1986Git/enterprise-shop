@@ -174,6 +174,8 @@ Run from the repository root with Java 21. Prepare the [reviewed Ryuk candidate]
 SPRING_PROFILES_ACTIVE=test ./mvnw -B clean verify
 ```
 
+The CI `build` job checks tracked documentation and the technology table once. The existing Python policy suite discovers the [documentation validator regressions](../../scripts/tests/test_validate_documentation.py), which use temporary Git repositories. See the [documentation policy](../documentation-policy.md#documentation-consistency) for the repository check and refresh commands.
+
 ## CodeQL source analysis
 
 The dedicated `CodeQL` workflow analyzes the repository's Java/Kotlin production source separately from application CI and container supply-chain validation. It runs for pull requests targeting `master`, pushes to `master`, manual dispatches, and every Wednesday at `03:37 UTC` (`37 3 * * 3`). Per-PR/ref concurrency cancels only a superseded analysis of the same change. The workflow initializes CodeQL in manual build mode, compiles and tests with Temurin 21 and `./mvnw -B clean verify`, and uses the official `security-extended` Java query suite for security-relevant data-flow and code-quality findings.

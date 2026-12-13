@@ -342,7 +342,7 @@
   ],
   "execution_sources": {
     ".github/security/trivy/inspect-symbols.go": "112c7abf3e6c02a9cede9fb753d315eedb30507bedfff94bcd9ee684d433596b",
-    ".github/workflows/ci.yml": "00b0e7d240cd809c68563293a5173b47dcb86164f4ac466fcf982ace500c306c",
+    ".github/workflows/ci.yml": "79ef39700ef4d82549524cc353cdc2d8ab2f5cc9daef17c18624cd4ae88f115f",
     ".github/workflows/codeql.yml": "13b438feadedb85695d8c89d413ade5b8fbc3805c2b02f211c5215dfc67234d0",
     ".github/workflows/jacoco-ratchet.yml": "4008da286391b4bebdbbc2728c65bc7f8af39bdbad9f6d62b68a5afce963289a",
     ".github/workflows/maven-dependency-snapshot.yml": "6c16de507a28c600a2cbeea1d757b1888d2a4e54c9b19a4caf87caba2dc8ca2e",

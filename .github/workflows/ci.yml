@@ -339,6 +339,9 @@ jobs:
       - name: Validate GitHub Actions policy
         run: python scripts/validate-github-actions-policy.py
 
+      - name: Validate documentation consistency
+        run: python scripts/validate-documentation.py
+
       - name: Validate Maven Wrapper integrity policy
         run: python scripts/validate-maven-wrapper.py
 

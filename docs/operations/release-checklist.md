@@ -53,10 +53,10 @@ Mark this section N/A when persistence is not touched.
 
 ## 6) Docs consistency
 
-If API contracts, security behavior, database/migration behavior, observability, or local workflow changed:
+Follow the [documentation policy](../documentation-policy.md#documentation-consistency) to check navigation, links, and the managed technology table.
 
-- [ ] Update affected architecture and operational guidance and check its links, source references, and index coverage.
-- [ ] Verify API contracts against generated OpenAPI and their code-level sources. Follow the [documentation policy](../documentation-policy.md) when changing API behavior.
+- [ ] Update affected architecture and operational guidance. Refresh the technology table if its authoritative inputs changed and review the resulting diff.
+- [ ] If API behavior changed, verify contracts against generated OpenAPI and their code-level sources.
 
 ## 7) Observability sanity check
 
