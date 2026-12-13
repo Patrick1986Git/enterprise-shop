@@ -3,15 +3,21 @@
 
 import argparse
 import hashlib
+import http.client
 import importlib.util
 import json
 import math
+import os
 import re
+import ssl
 import subprocess
 import sys
 from itertools import zip_longest
 from pathlib import Path
-from urllib.request import Request, urlopen
+from tempfile import TemporaryDirectory
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -58,6 +64,9 @@ def validate_stages(contents):
 
 DIRECTORY = ROOT / '.tmp/container-security/builder'
 VDR_REPOSITORY = 'adoptium/temurin-vdr-generator'
+VDR_RELEASE_URL = f'https://api.github.com/repos/{VDR_REPOSITORY}/releases/latest'
+VDR_USER_AGENT = 'enterprise-shop-builder-security'
+VDR_FILES = ('temurin-vdr.json', 'temurin-vdr.sha256', 'jdk-advisory-provenance.json')
 BLOCKING = {'HIGH', 'CRITICAL'}
 MAX_VERSION_LENGTH = 256
 MAX_VERSION_COMPONENTS = 32
@@ -81,41 +90,94 @@ def read_json(path):
     return json.loads(Path(path).read_text(), object_pairs_hook=unique)
 
 
-def download(url):
-    with urlopen(Request(url, headers={'User-Agent': 'enterprise-shop-builder-security'}), timeout=60) as response:
-        return response.read()
+class TemurinAssetRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        source, target = urlsplit(req.full_url), urlsplit(newurl)
+        if (source.scheme != 'https' or source.netloc != 'github.com'
+                or target.scheme != 'https' or target.netloc != 'release-assets.githubusercontent.com'
+                or target.fragment):
+            return None
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def download_asset(url):
+    opener = build_opener(TemurinAssetRedirect())
+    request = Request(url, headers={'User-Agent': VDR_USER_AGENT})
+    try:
+        with opener.open(request, timeout=60) as response:
+            require(response.status == 200, 'Incomplete Temurin VDR asset response')
+            return response.read()
+    except HTTPError as error:
+        with error:
+            reason = 'redirect rejected' if 300 <= error.code < 400 else f'HTTP {error.code}'
+        raise ValueError(f'Temurin VDR asset transfer failed ({reason})') from None
+    except (OSError, http.client.HTTPException) as error:
+        cause = error.reason if isinstance(error, URLError) else error
+        if isinstance(cause, ssl.SSLCertVerificationError):
+            reason = 'TLS certificate verification failed'
+        elif isinstance(cause, TimeoutError):
+            reason = 'timeout'
+        else:
+            reason = 'connection or incomplete transfer'
+        raise ValueError(f'Temurin VDR asset transfer failed ({reason})') from None
+    except ValueError:
+        raise ValueError('Invalid Temurin VDR asset response or redirect') from None
 
 
 def fetch_jdk(directory):
+    from github_api import GitHubAPIError, fetch_json
+
     directory.mkdir(parents=True, exist_ok=True)
-    for name in ('temurin-vdr.json', 'jdk-advisory-provenance.json', 'policy-result.json'):
-        (directory / name).unlink(missing_ok=True)
-    release = json.loads(download(f'https://api.github.com/repos/{VDR_REPOSITORY}/releases/latest'))
+    (directory / 'policy-result.json').unlink(missing_ok=True)
+    for filename in reversed(VDR_FILES):
+        (directory / filename).unlink(missing_ok=True)
+    try:
+        release = fetch_json(VDR_RELEASE_URL, user_agent=VDR_USER_AGENT,
+                             token=os.environ.get('TEMURIN_VDR_GITHUB_TOKEN'))
+    except GitHubAPIError as error:
+        raise ValueError(f'Temurin VDR release metadata {error}') from None
     tag = release['tag_name']
-    require(re.fullmatch(r'temurin-vdr-\d{2}-\d{2}-\d{4}-\d+', tag), 'Unexpected Temurin VDR release')
-    require(not release['draft'] and not release['prerelease'], 'Unpublished Temurin VDR')
-    assets = {x['name']: x for x in release['assets']}
+    require(re.fullmatch(r'temurin-vdr-[0-9]{2}-[0-9]{2}-[0-9]{4}-[0-9]+', tag), 'Unexpected Temurin VDR release')
+    require(release['draft'] is False and release['prerelease'] is False, 'Unpublished Temurin VDR')
     name = tag + '.json'
+    checksum_name = tag + '.sha256'
+    selected = [asset for asset in release['assets'] if asset['name'] in {name, checksum_name}]
+    assets = {asset['name']: asset for asset in selected}
+    require(len(selected) == len(assets) == 2, 'Missing or duplicate Temurin VDR assets')
     prefix = f'https://github.com/{VDR_REPOSITORY}/releases/download/{tag}/'
     require(assets[name]['browser_download_url'] == prefix + name
-            and assets[tag + '.sha256']['browser_download_url'] == prefix + tag + '.sha256',
+            and assets[checksum_name]['browser_download_url'] == prefix + checksum_name,
             'Unexpected Temurin VDR asset authority')
-    payload = download(prefix + name)
-    checksum = download(prefix + tag + '.sha256')
+    provenance = {'repository': VDR_REPOSITORY, 'tag': tag, 'release_id': release['id'],
+                  'asset_id': assets[name]['id'], 'url': prefix + name,
+                  'published_at': release['published_at'], 'upstream_immutable': release.get('immutable', False)}
+    require(all(type(provenance[key]) is int and provenance[key] > 0 for key in ('release_id', 'asset_id'))
+            and isinstance(provenance['published_at'], str) and provenance['published_at']
+            and type(provenance['upstream_immutable']) is bool, 'Invalid Temurin VDR release metadata')
+    payload = download_asset(prefix + name)
+    checksum = download_asset(prefix + checksum_name)
     expected = checksum.decode().strip().split()
     require(len(expected) == 2 and expected[1].lstrip('*') == name
             and re.fullmatch(r'[0-9a-f]{64}', expected[0]), 'Malformed vendor checksum manifest')
     digest = hashlib.sha256(payload).hexdigest()
     require(digest == expected[0], 'Temurin VDR checksum mismatch')
-    asset_digest = assets[name].get('digest')
-    require(asset_digest is None or asset_digest == 'sha256:' + digest, 'GitHub asset digest mismatch')
-    (directory / 'temurin-vdr.json').write_bytes(payload)
-    (directory / 'temurin-vdr.sha256').write_bytes(checksum)
-    provenance = {'repository': VDR_REPOSITORY, 'tag': tag, 'release_id': release['id'],
-                  'asset_id': assets[name]['id'], 'url': prefix + name,
-                  'published_at': release['published_at'], 'sha256': digest,
-                  'upstream_immutable': release.get('immutable', False)}
-    (directory / 'jdk-advisory-provenance.json').write_text(json.dumps(provenance, indent=2) + '\n')
+    for filename, actual in ((name, digest), (checksum_name, hashlib.sha256(checksum).hexdigest())):
+        asset_digest = assets[filename].get('digest')
+        require(asset_digest is None or asset_digest == 'sha256:' + actual, 'GitHub asset digest mismatch')
+    provenance['sha256'] = digest
+    contents = (payload, checksum, (json.dumps(provenance, indent=2) + '\n').encode())
+    with TemporaryDirectory(dir=directory, prefix='.temurin-vdr-') as staged:
+        stage = Path(staged)
+        for filename, data in zip(VDR_FILES, contents):
+            (stage / filename).write_bytes(data)
+        # Consumers require provenance, so publish it only after both verified assets.
+        try:
+            for filename in VDR_FILES:
+                (stage / filename).replace(directory / filename)
+        except (OSError, KeyboardInterrupt):
+            for filename in reversed(VDR_FILES):
+                (directory / filename).unlink(missing_ok=True)
+            raise
     print(json.dumps(provenance))
 
 
