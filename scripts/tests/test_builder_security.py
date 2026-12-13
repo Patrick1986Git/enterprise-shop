@@ -3,11 +3,19 @@ import copy
 import hashlib
 import io
 import json
+import os
+import ssl
+import sys
 import tarfile
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from http.client import IncompleteRead
 from pathlib import Path
 from unittest.mock import patch
+from urllib.error import URLError
+
+from test_github_api import TOKEN, limited, response
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -616,49 +624,190 @@ class BuilderPublisherIdentityTest(unittest.TestCase):
 
 
 class TemurinEvidenceFetchTest(unittest.TestCase):
-    def test_vendor_checksum_and_asset_authority_are_required(self):
-        import hashlib
-        import json
-        import tempfile
-        from unittest.mock import patch
-        tag = 'temurin-vdr-06-10-2026-37483977503'
-        name = tag + '.json'
-        prefix = f'https://github.com/{POLICY.VDR_REPOSITORY}/releases/download/{tag}/'
-        payload = json.dumps(TemurinAdvisoryPolicyTest().vdr()).encode()
-        digest = hashlib.sha256(payload).hexdigest()
-        release = {'tag_name': tag, 'draft': False, 'prerelease': False, 'id': 12,
-                   'published_at': '2026-10-06T15:02:09Z', 'immutable': False,
-                   'assets': [{'name': name, 'id': 34, 'browser_download_url': prefix + name,
-                               'digest': 'sha256:' + digest},
-                              {'name': tag + '.sha256', 'browser_download_url': prefix + tag + '.sha256'}]}
-        for checksum, passes in ((digest, True), ('0' * 64, False)):
-            with tempfile.TemporaryDirectory() as temporary:
-                directory = Path(temporary)
-                (directory / 'policy-result.json').write_text('stale')
-                with patch.object(POLICY, 'download', side_effect=[json.dumps(release).encode(),
-                        payload, f'{checksum}  {name}\n'.encode()]):
-                    if passes:
-                        POLICY.fetch_jdk(directory)
-                        provenance = POLICY.read_json(directory / 'jdk-advisory-provenance.json')
-                        self.assertEqual(digest, provenance['sha256'])
-                        self.assertFalse(provenance['upstream_immutable'])
-                    else:
-                        with self.assertRaises(ValueError):
-                            POLICY.fetch_jdk(directory)
-                        self.assertFalse((directory / 'temurin-vdr.json').exists())
-                self.assertFalse((directory / 'policy-result.json').exists())
+    def setUp(self):
+        temporary = self.enterContext(tempfile.TemporaryDirectory())
+        self.directory = Path(temporary)
+        self.api_url = 'https://api.github.com/repos/adoptium/temurin-vdr-generator/releases/latest'
+        self.tag = 'temurin-vdr-06-10-2026-37483977503'
+        self.name = self.tag + '.json'
+        self.prefix = f'https://github.com/adoptium/temurin-vdr-generator/releases/download/{self.tag}/'
+        self.cdn = 'https://release-assets.githubusercontent.com/fixture?signature=synthetic-signature'
+        self.payload = json.dumps(TemurinAdvisoryPolicyTest().vdr()).encode()
+        self.digest = hashlib.sha256(self.payload).hexdigest()
+        self.manifest = f'{self.digest}  {self.name}\n'.encode()
+        self.release = {'tag_name': self.tag, 'draft': False, 'prerelease': False, 'id': 12,
+                        'published_at': '2026-10-06T15:02:09Z', 'immutable': False,
+                        'assets': [
+                            {'name': self.name, 'id': 34, 'browser_download_url': self.prefix + self.name,
+                             'digest': 'sha256:' + self.digest},
+                            {'name': self.tag + '.sha256', 'browser_download_url': self.prefix + self.tag + '.sha256',
+                             'digest': 'sha256:' + hashlib.sha256(self.manifest).hexdigest()},
+                        ]}
+        self.enterContext(patch.object(sys, 'path', [str(ROOT / 'scripts'), *sys.path]))
+        import github_api
 
-    def test_transport_failure_preserves_failure_and_removes_stale_advisory_evidence(self):
-        import tempfile
-        from unittest.mock import patch
-        with tempfile.TemporaryDirectory() as temporary:
-            directory = Path(temporary)
-            for name in ('policy-result.json', 'temurin-vdr.json', 'jdk-advisory-provenance.json'):
-                (directory / name).write_text('stale')
-            with patch.object(POLICY, 'download', side_effect=OSError('network unavailable')):
-                with self.assertRaises(OSError):
-                    POLICY.fetch_jdk(directory)
-            self.assertFalse((directory / 'temurin-vdr.json').exists())
+        self.api = github_api
+        self.sleep = self.enterContext(patch.object(self.api, 'sleep'))
+        self.enterContext(patch.object(self.api, 'time', return_value=1_800_000_000))
+        self.enterContext(patch.dict(os.environ, {'GH_TOKEN': TOKEN, 'GITHUB_TOKEN': TOKEN}))
+        os.environ.pop('TEMURIN_VDR_GITHUB_TOKEN', None)
+        self.enterContext(patch('urllib.request.getproxies', return_value={}))
+        self.enterContext(patch('urllib.request.HTTPHandler.http_open', side_effect=AssertionError('unexpected HTTP')))
+        self.https = self.enterContext(patch('urllib.request.HTTPSHandler.https_open'))
+
+    def metadata(self, release=None):
+        return response(data=json.dumps(self.release if release is None else release).encode(), url=self.api_url)
+
+    def seed_stale_evidence(self):
+        for filename in (*POLICY.VDR_FILES, 'policy-result.json'):
+            (self.directory / filename).write_text('previous release or policy result')
+        (self.directory / 'builder-javac.txt').write_text('builder diagnostics')
+
+    def acquire(self, *replies):
+        self.https.reset_mock()
+        self.https.side_effect = replies
+        out, err = io.StringIO(), io.StringIO()
+        with patch.object(sys, 'argv', ['validate-builder-security.py', 'fetch-jdk', '--directory', str(self.directory)]), \
+                redirect_stdout(out), redirect_stderr(err):
+            status = POLICY.main()
+        return status, out.getvalue(), err.getvalue()
+
+    def assert_rejected(self, reason, *replies):
+        self.seed_stale_evidence()
+        status, out, err = self.acquire(*replies)
+        self.assertEqual(2, status, err)
+        self.assertEqual('', out)
+        self.assertIn(reason, err)
+        self.assertNotIn(TOKEN, err)
+        self.assertNotIn('synthetic-signature', err)
+        self.assertEqual(['builder-javac.txt'], sorted(p.name for p in self.directory.iterdir()))
+
+    def test_first_attempt_reuses_bounded_api_for_public_release_and_retains_verified_evidence(self):
+        self.seed_stale_evidence()
+        with patch.object(self.api, 'fetch_json', wraps=self.api.fetch_json) as fetch:
+            status, out, err = self.acquire(self.metadata(), response(data=self.payload), response(data=self.manifest))
+        self.assertEqual((0, ''), (status, err))
+        fetch.assert_called_once_with(self.api_url, user_agent='enterprise-shop-builder-security', token=None)
+        metadata, vdr, manifest = (call.args[0] for call in self.https.call_args_list)
+        self.assertEqual([(self.api_url, 15), (self.prefix + self.name, 60), (self.prefix + self.tag + '.sha256', 60)],
+                         [(request.full_url, request.timeout) for request in (metadata, vdr, manifest)])
+        self.assertEqual('no-cache', metadata.get_header('Cache-control'))
+        self.assertTrue(all(request.get_header('Authorization') is None for request in (metadata, vdr, manifest)))
+        expected = {'repository': 'adoptium/temurin-vdr-generator', 'tag': self.tag, 'release_id': 12, 'asset_id': 34,
+                    'url': self.prefix + self.name, 'published_at': self.release['published_at'],
+                    'sha256': self.digest, 'upstream_immutable': False}
+        self.assertEqual(expected, json.loads(out))
+        self.assertEqual(expected, POLICY.read_json(self.directory / 'jdk-advisory-provenance.json'))
+        self.assertEqual(self.payload, (self.directory / 'temurin-vdr.json').read_bytes())
+        self.assertEqual(self.manifest, (self.directory / 'temurin-vdr.sha256').read_bytes())
+        self.assertFalse((self.directory / 'policy-result.json').exists())
+        self.sleep.assert_not_called()
+
+    def test_metadata_recovers_from_transient_and_secondary_rate_limits_without_forwarding_token(self):
+        os.environ['TEMURIN_VDR_GITHUB_TOKEN'] = TOKEN
+        throttled = limited(403, 'You have exceeded a secondary rate limit.', {'Retry-After': '4'})
+        redirect = response(302, headers={'Location': self.cdn})
+        status, out, err = self.acquire(TimeoutError(), throttled, self.metadata(), redirect,
+                                        response(data=self.payload, url=self.cdn), response(data=self.manifest))
+        self.assertEqual((0, ''), (status, err))
+        self.assertNotIn(TOKEN, out)
+        self.assertNotIn('synthetic-signature', out)
+        self.assertEqual([1, 4], [call.args[0] for call in self.sleep.call_args_list])
+        requests = [call.args[0] for call in self.https.call_args_list]
+        self.assertEqual([self.api_url] * 3 + [self.prefix + self.name, self.cdn, self.prefix + self.tag + '.sha256'],
+                         [request.full_url for request in requests])
+        self.assertEqual(['Bearer ' + TOKEN] * 3 + [None] * 3,
+                         [request.get_header('Authorization') for request in requests])
+
+    def test_metadata_retry_exhaustion_cannot_reuse_old_release_or_pass(self):
+        self.assert_rejected('HTTP 503 after 3 attempts', response(503), response(503), response(503))
+        self.assertEqual(3, self.https.call_count)
+        self.assertEqual([1, 2], [call.args[0] for call in self.sleep.call_args_list])
+
+    def test_terminal_metadata_failures_leave_only_unrelated_diagnostics(self):
+        os.environ['TEMURIN_VDR_GITHUB_TOKEN'] = TOKEN
+        cases = (
+            ('returned HTTP 403', limited(403, 'Resource not accessible by integration ' + TOKEN,
+                                          {'Retry-After': '2'})),
+            ('exceeds the acquisition budget', limited(403, 'API rate limit exceeded',
+                                                       {'X-RateLimit-Reset': '1800000100'})),
+            ('unexpected redirect', response(302, headers={'Location': self.cdn})),
+            ('invalid GitHub API JSON', response(data=b'{', url=self.api_url)),
+            ('oversized GitHub API evidence', response(data=b' ' * (self.api.MAX_JSON_BYTES + 1), url=self.api_url)),
+        )
+        for reason, reply in cases:
+            with self.subTest(reason=reason):
+                self.assert_rejected(reason, reply)
+                self.https.assert_called_once()
+        self.sleep.assert_not_called()
+
+    def test_unpublished_wrong_or_ambiguous_release_and_asset_metadata_stop_before_download(self):
+        wrong_url = copy.deepcopy(self.release['assets'])
+        wrong_url[1]['browser_download_url'] += '?unreviewed=true'
+        cases = (
+            ({'tag_name': 'other-release'}, 'Unexpected Temurin VDR release'),
+            ({'draft': True}, 'Unpublished Temurin VDR'),
+            ({'prerelease': True}, 'Unpublished Temurin VDR'),
+            ({'assets': self.release['assets'][:1]}, 'Missing or duplicate Temurin VDR assets'),
+            ({'assets': self.release['assets'] * 2}, 'Missing or duplicate Temurin VDR assets'),
+            ({'assets': wrong_url}, 'Unexpected Temurin VDR asset authority'),
+            ({'published_at': None}, 'Invalid Temurin VDR release metadata'),
+        )
+        for changes, reason in cases:
+            with self.subTest(changes=changes):
+                self.assert_rejected(reason, self.metadata(self.release | changes))
+                self.https.assert_called_once()
+
+    def test_bad_vendor_manifest_or_either_published_asset_digest_is_terminal(self):
+        for content, reason in ((b'', 'Malformed vendor checksum manifest'),
+                                (f'{self.digest}  other.json\n'.encode(), 'Malformed vendor checksum manifest'),
+                                (f'{"0" * 64}  {self.name}\n'.encode(), 'Temurin VDR checksum mismatch')):
+            with self.subTest(reason=reason, content=content):
+                self.assert_rejected(reason, self.metadata(), response(data=self.payload), response(data=content))
+                self.assertEqual(3, self.https.call_count)
+        for index in range(2):
+            with self.subTest(asset=index):
+                release = copy.deepcopy(self.release)
+                release['assets'][index]['digest'] = 'sha256:' + '0' * 64
+                self.assert_rejected('GitHub asset digest mismatch', self.metadata(release),
+                                     response(data=self.payload), response(data=self.manifest))
+                self.assertEqual(3, self.https.call_count)
+
+    def test_asset_transfer_errors_and_tls_failure_are_sanitized_and_never_retried(self):
+        faults = (
+            ('HTTP 404', response(404, reason=TOKEN)),
+            ('timeout', URLError(TimeoutError(self.cdn))),
+            ('TLS certificate verification failed', URLError(ssl.SSLCertVerificationError(TOKEN))),
+            ('incomplete transfer', IncompleteRead(b'partial')),
+        )
+        for diagnostic, failure in faults:
+            with self.subTest(diagnostic=diagnostic):
+                self.assert_rejected(diagnostic, self.metadata(), response(data=self.payload), failure)
+                self.assertEqual(3, self.https.call_count)
+        self.sleep.assert_not_called()
+
+    def test_asset_redirect_cannot_downgrade_use_a_mirror_or_follow_a_second_hop(self):
+        for location in ('http://release-assets.githubusercontent.com/fixture', 'https://mirror.example/fixture',
+                         'https://release-assets.githubusercontent.com@mirror.example/fixture', self.prefix + self.name):
+            with self.subTest(location=location):
+                self.assert_rejected('redirect rejected', self.metadata(), response(302, headers={'Location': location}))
+                self.assertEqual(2, self.https.call_count)
+        self.assert_rejected('redirect rejected', self.metadata(), response(302, headers={'Location': self.cdn}),
+                             response(302, url=self.cdn, headers={'Location': self.cdn + '&second=1'}))
+        self.assertEqual(3, self.https.call_count)
+
+    def test_interrupted_publication_removes_partial_output_and_previous_success(self):
+        self.seed_stale_evidence()
+        replace = Path.replace
+
+        def interrupt(staged, destination):
+            if destination.name == 'jdk-advisory-provenance.json':
+                raise KeyboardInterrupt
+            return replace(staged, destination)
+
+        with patch.object(Path, 'replace', interrupt), self.assertRaises(KeyboardInterrupt):
+            self.acquire(self.metadata(), response(data=self.payload), response(data=self.manifest))
+        self.assertEqual(['builder-javac.txt'], sorted(p.name for p in self.directory.iterdir()))
 
     def test_missing_builder_sbom_cannot_reuse_a_previous_policy_success(self):
         import tempfile
@@ -684,6 +833,13 @@ class BuilderCiPolicyTest(unittest.TestCase):
         self.assertIn('persist-credentials: false', self.job)
         for disallowed in ('contents: write', 'secrets.', 'pull_request_target', 'continue-on-error'):
             self.assertNotIn(disallowed, self.job)
+
+    def test_vdr_token_is_scoped_to_the_readonly_fetch_step(self):
+        fetch = self.job.split('- name: Retrieve Temurin JDK advisory evidence\n', 1)[1].split('\n      - ', 1)[0]
+        self.assertEqual(fetch.strip(), 'env:\n          TEMURIN_VDR_GITHUB_TOKEN: ${{ github.token }}\n'
+                         '        run: python scripts/validate-builder-security.py fetch-jdk')
+        self.assertEqual(1, self.workflow.count('TEMURIN_VDR_GITHUB_TOKEN:'))
+        self.assertNotIn('permissions:', self.job)
 
     def test_native_fresh_builder_target_and_separate_runtime_output_are_required(self):
         self.assertIn('docker buildx build --pull --platform linux/amd64 --target builder --load --tag enterprise-shop/builder:ci', self.job)

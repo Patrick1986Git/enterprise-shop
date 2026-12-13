@@ -905,6 +905,8 @@ jobs:
         run: bash scripts/scan-docker-builder.sh
 
       - name: Retrieve Temurin JDK advisory evidence
+        env:
+          TEMURIN_VDR_GITHUB_TOKEN: ${{ github.token }}
         run: python scripts/validate-builder-security.py fetch-jdk
 
       - name: Upload builder security evidence
