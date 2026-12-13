@@ -98,6 +98,14 @@ Generated sources under `target/generated-sources` and `target/generated-test-so
 
 A new framework deprecation at a repository call site must be migrated to its supported replacement with equivalent behavior and focused regression coverage. Do not suppress the warning, widen the diagnostic exclusions, disable processors, or change dependency versions merely to satisfy this policy. When adding a source root or changing the toolchain/compiler diagnostic model, update the ownership contract and its negative fixtures explicitly. `-DskipTests` and selecting unrelated tests omit this Surefire policy; the authoritative merge gates continue to require the complete `clean verify` lifecycle.
 
+## Surefire XML suite counts
+
+Surefire 3.5.6 ran all 25 tests in `CartServiceImplTest` but declared 24 in its XML suite. The JUnit Platform provider uses the enclosing class as the report source for nested tests. Surefire counts method signatures within that source, so the two nested `shouldCreateCartWhenMissing` methods shared one counter entry. The XML still contained both result elements with their respective nested classnames, and Maven's execution summary counted both tests.
+
+The cart tests use operation-prefixed method names so their signatures are distinct within the suite. A focused rerun reports 25 executions, 25 declared tests and 25 testcase elements. Changing display names alone cannot resolve this collision. When investigating retained reports, compare suite attributes with the actual testcase and outcome elements and the corresponding Maven phase summary. Treat each parameterized or repeated invocation as its own testcase record.
+
+Apache Surefire tracks the underlying report identity change in [apache/maven-surefire#3418](https://github.com/apache/maven-surefire/pull/3418), which carries JUnit Platform unique IDs into aggregation. Recheck this case during future Surefire qualification.
+
 ## Coverage reporting
 
 JaCoCo measures which production bytecode instructions, lines, and branches execute during the Maven test lifecycle. Both the Surefire unit/service/WebMvc/repository test phase and the Failsafe `*IT.java` integration-test phase, including Testcontainers PostgreSQL paths, contribute to one `target/jacoco.exec` execution-data file. The agent uses append mode, so a later fork or test phase adds its probes instead of replacing coverage recorded by the first phase. No project-specific coverage exclusions are configured.
