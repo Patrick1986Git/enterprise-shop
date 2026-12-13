@@ -85,4 +85,26 @@ For future tasks that add or modify API behavior, Codex should:
 
 ## Manual documentation review
 
-Use the [documentation index](./README.md) to locate maintained guidance. Review Markdown links, source references, and current-state claims when the relevant implementation or workflow changes. CI's OpenAPI generation and compatibility checks cover generated contracts. Review of the manual documentation inventory and navigation remains a contributor responsibility.
+Use the [documentation index](./README.md) to locate maintained guidance. Keep current operating instructions, architectural decisions, future designs, and historical qualification evidence identifiable. Review behavior claims against their owning implementation, configuration contracts, workflows, and tests. CI's OpenAPI generation and compatibility checks cover generated API contracts.
+
+### Documentation consistency
+
+From the repository root, run the offline check with Python 3 and Git. Add new documents to Git's index so the check can see them.
+
+```bash
+python3 scripts/validate-documentation.py
+```
+
+The CI `build` job runs the same read-only check. It requires a direct link from [the index](./README.md) to each other tracked `.md` file under `docs/`. It checks links in those documents and tracked top-level Markdown. Use ordinary inline links for concrete runbook references to scripts, test files, configuration, and the [Flyway migration directory](../src/main/resources/db/migration/).
+
+The check supports single-line inline links to tracked files and directories, including repository-root paths, percent escapes, angle-bracket destinations, and Markdown punctuation escapes. For Markdown fragments, it checks GitHub-style slugs for ATX headings (`#` through `######`), including duplicate suffixes. It skips fenced and indented code blocks, single-line code spans, HTML comments, and external URLs. Reference-style or multiline links, custom HTML anchors, complex heading markup, non-Markdown fragments, shell commands, and bare prose references require review.
+
+The [technology pins table](./architecture/overview.md#technology-pins) is the validator's only managed text. It reads the declared Spring Boot parent and `java.version` from [the POM](../pom.xml), the Maven distribution from [Wrapper properties](../.mvn/wrapper/maven-wrapper.properties), the literal final PostgreSQL `FROM` reference from [its Dockerfile](../docker/postgres/Dockerfile), and the distinct compiler versions from the reviewed [Ryuk receipt](../.github/security/ryuk/candidate.json) and [gosu receipt](../.github/security/gosu/candidate.json). The [application Dockerfile](../Dockerfile), [Compose file](../docker-compose.yml), and related workflows own build, runtime, and service configuration.
+
+When a dependency or toolchain update changes one of these inputs, update the authoritative source first. Refresh the table explicitly, review the diff, and rerun the check. The refresh changes only the text between the table markers.
+
+```bash
+python3 scripts/validate-documentation.py --write
+```
+
+Use the [Maven dependency snapshot](./testing/maven-dependency-snapshots.md) for resolved project dependencies, [build-tool evidence](./operations/container-security.md#maven-build-tool-advisory-boundary) for plugin realms and compiler processors, and final-image evidence for packaged components. Review Hibernate runtime and annotation processor claims against their respective evidence. Review operational instructions and affected prose when these facts change. Historical qualification and advisory records are manually owned and subject to the same link checks.

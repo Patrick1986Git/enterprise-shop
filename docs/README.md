@@ -23,11 +23,11 @@ Use the [testing strategy](./testing/strategy.md) for focused Maven and Python c
 
 ## Policy
 
-- [`documentation-policy.md`](./documentation-policy.md) — documentation ownership, generated contracts, and publication rules.
+- [`documentation-policy.md`](./documentation-policy.md) — documentation ownership, consistency checks, generated contracts, and publication rules.
 
 ## Architecture and decisions
 
-- [`architecture/overview.md`](./architecture/overview.md) — high-level runtime stack, module structure, and cross-cutting architecture.
+- [`architecture/overview.md`](./architecture/overview.md) — runtime stack, [technology pins](./architecture/overview.md#technology-pins), module structure, and cross-cutting architecture.
 - [`architecture/module-map.md`](./architecture/module-map.md) — module responsibilities, HTTP API ownership, and internal facades.
 - [`architecture/outbox-and-notifications.md`](./architecture/outbox-and-notifications.md) — DB-backed order outbox and notification baseline.
 - [`architecture/security-architecture.md`](./architecture/security-architecture.md) — JWT authentication, route authorization, CORS, CSRF, and actuator access.
