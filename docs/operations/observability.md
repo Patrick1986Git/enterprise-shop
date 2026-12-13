@@ -9,7 +9,7 @@
 | Incoming header | Reads `X-Request-Id`. |
 | Accepted caller value | Trimmed, non-blank, printable ASCII, max 100 characters. |
 | Generated value | UUID when the header is missing or invalid. |
-| MDC key | `requestId`. |
+| MDC key | `requestId` during the filter chain. The filter restores the previous value or clears its entry when the chain exits. |
 | Response header | Always sets `X-Request-Id` to the accepted/generated value. |
 | CORS exposure | `X-Request-Id` is exposed to browsers. |
 
@@ -47,8 +47,9 @@ liveness state. Production readiness contains application readiness and the stan
 Stripe, and ordinary asynchronous backlog state are excluded. An ADMIN can receive authorized health details, including
 operational component names and statuses.
 
-`info` remains exposed for authenticated ADMIN diagnostics; no repository-defined info contributor publishes build,
-Git, environment, customer, or credential data. `metrics` and `prometheus` remain exposed because they are the
+`info` remains exposed for authenticated ADMIN diagnostics. The Maven `build-info` goal supplies metadata for
+Spring Boot's standard build contributor. The repository defines no custom info contributor. `metrics` and
+`prometheus` remain exposed because they are the
 documented operator inventory and scrape surfaces, but both require `ROLE_ADMIN`. This is an application authorization
 boundary, not evidence of a deployment-owned private monitoring network.
 
@@ -94,7 +95,7 @@ The application also relies on Spring Boot's standard HTTP/JVM/process/data-sour
 contributors. Their names and labels are framework-owned rather than repository-defined; deployments should pin and
 review the framework version before treating those as a durable external contract.
 
-Spring Boot 4.1.1 automatically binds the single HikariCP 7.0.2 application datasource to Micrometer. Hikari publishes
+Spring Boot 4.2.0 automatically binds the single HikariCP 7.1.0 application datasource to Micrometer. Hikari publishes
 the following meters with its low-cardinality `pool` tag; Spring Boot additionally publishes the first four capacity
 gauges under `jdbc.connections.*` with datasource `name`:
 
@@ -121,19 +122,15 @@ new metric is added. These process-local signals must be aggregated with replica
 database-wide budget. Do not attach SQL, database usernames, request/user/tenant identifiers, or arbitrary pool values
 as tags, and derive no alert threshold from the repository defaults.
 
-The running embedded Tomcat connector is covered by standard Micrometer meters: `tomcat.threads.busy`,
-`tomcat.threads.current`, `tomcat.threads.config.max`, `tomcat.connections.current`,
-`tomcat.connections.keepalive.current`, and `tomcat.connections.config.max`. Standard HTTP observations publish
-`http.server.requests` count and duration, while connector-wide request, error, and byte totals/timing are available
-under `tomcat.global.*`. There is no repository-defined rejection gauge and no standard application meter that fully
-observes an OS accept-backlog overflow. Diagnose overload by correlating edge/host connection evidence, these Tomcat
-meters, HTTP outcomes, readiness, and the Hikari meters above. See
-[HTTP admission capacity and backpressure](./http-capacity.md) for queue and failure semantics. No duplicate gauges or
-numeric alert thresholds are defined.
+Standard HTTP observations publish `http.server.requests` count and duration. Tomcat connector thread, connection,
+and `tomcat.global.*` meters depend on Tomcat MBeans. The repository leaves the Spring Boot MBean registry default
+disabled. Use edge and host connection evidence, HTTP outcomes, readiness, and Hikari metrics for baseline overload
+diagnostics. See [HTTP admission capacity and backpressure](./http-capacity.md#standard-metrics) for conditional Tomcat
+meters and their limitations.
 
 ## Request parsing visibility
 
-A malformed body that reaches Spring MVC can appear in standard HTTP status metrics, but a connector-rejected oversized header, request-read timeout/disconnect, or edge-rejected body may occur before application instrumentation. Correlate fixed-cardinality edge rejection reasons and sanitized Tomcat parser/error logs with connector totals; do not log header/body contents or tag metrics with payload size, source IP, request ID, raw URI, email, or header values. See [Inbound HTTP request resource bounds](./http-request-bounds.md).
+A malformed body that reaches Spring MVC can appear in standard HTTP status metrics. A connector-rejected oversized header, request-read timeout/disconnect, or edge-rejected body may occur before application instrumentation. Correlate fixed-cardinality edge rejection reasons, sanitized Tomcat parser/error logs, and connector totals where available. Do not log header/body contents or tag metrics with payload size, source IP, request ID, raw URI, email, or header values. See [Inbound HTTP request resource bounds](./http-request-bounds.md).
 
 ## Asynchronous degradation and alert contract
 

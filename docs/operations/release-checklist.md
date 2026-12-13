@@ -4,28 +4,30 @@ Use this lightweight checklist before merging larger changes into `master`.
 
 ## 1) Repository hygiene
 
-- [ ] Branch is up to date with `master` or intentionally based on the expected target.
+- [ ] The pull request is based on current protected `master`.
 - [ ] `git status` is clean except for intended changes before committing.
 - [ ] Commit history is reviewable and does not contain accidental debug/WIP commits.
 
 ## 2) Toolchain
 
-- [ ] Java 21 is used locally.
-- [ ] Maven Wrapper (`./mvnw`) is used for verification.
-- [ ] Enforcer/toolchain checks pass in the `validate` phase.
+- [ ] Use a Java 21 JDK and the checksum-verified Maven Wrapper (`./mvnw`).
+- [ ] Prepare Docker and the [reviewed local Ryuk candidate](./local-development.md#maven-and-testcontainers-verification) for PostgreSQL integration tests.
 
 ## 3) Mandatory verification
 
 Run from repository root:
 
 ```bash
-./mvnw -B validate
-./mvnw clean verify
+python3 -m unittest discover -s scripts/tests -p 'test_*.py'
+python3 scripts/validate-github-actions-policy.py
+python3 scripts/validate-maven-wrapper.py
+SPRING_PROFILES_ACTIVE=test ./mvnw -B clean verify
+python3 scripts/check-ryuk-cleanup.py
 ```
 
-- [ ] `./mvnw -B validate` passes.
-- [ ] `./mvnw clean verify` passes.
-- [ ] GitHub Actions checks are green; CI uses `./mvnw -B clean verify`.
+- [ ] Record local results for the final candidate, including Enforcer in the Maven lifecycle.
+- [ ] Verify the [live protected-master checks](../testing/strategy.md#protected-master-pull-request-gates) for the final PR head. `build` also checks OpenAPI compatibility, migration policy, and JaCoCo. The required `restore-pr-scope` check records whether the restore rehearsal runs.
+- [ ] Resolve review threads and satisfy the protected branch's pull request rules. Record any intentionally skipped check separately from executed checks.
 
 ## 4) DB/Flyway safety when persistence changes
 
@@ -53,8 +55,8 @@ Mark this section N/A when persistence is not touched.
 
 If API contracts, security behavior, database/migration behavior, observability, or local workflow changed:
 
-- [ ] The corresponding `docs/` files were updated in the same PR.
-- [ ] Endpoint inventories, access rules, migration sequence, and metric names still match code/configuration.
+- [ ] Update affected architecture and operational guidance and check its links, source references, and index coverage.
+- [ ] Verify API contracts against generated OpenAPI and their code-level sources. Follow the [documentation policy](../documentation-policy.md) when changing API behavior.
 
 ## 7) Observability sanity check
 
@@ -65,7 +67,6 @@ If API contracts, security behavior, database/migration behavior, observability,
 ## Suggested PR comment snippet
 
 ```text
-Release checklist: Java 21 + Maven Wrapper used, validate+verify passed,
-DB/Flyway reviewed (or N/A), security/secrets checked, docs updated where needed,
-request-id/observability sanity checked.
+Record Java and Wrapper verification, hosted check results for the final head,
+and applicable database, security, documentation, and observability review.
 ```

@@ -2,7 +2,7 @@
 
 ## Audited stack and ownership
 
-This audit applies to Java 21, Spring Boot 4.1.1, Spring MVC, Jackson 3.1.5, and embedded Tomcat 11.0.25 with the NIO HTTP/1.1 connector. The selected model is mixed:
+This audit applies to Java 21, Spring Boot 4.2.0, Spring MVC 7.1.0, Jackson 3.1.9, and embedded Tomcat 11.0.25 with the NIO HTTP/1.1 connector.
 
 - **Outcome B (deployment-owned)** applies to a generic raw request-body ceiling. Neither the application nor Stripe provides evidence for one repository-wide byte value, and Tomcat has no connector attribute that limits every JSON or raw body. Every production edge must reject bodies above a reviewed deployment limit before forwarding them. Select the value from measured traffic, client compatibility, replica memory, and edge behavior; this repository deliberately does not invent it.
 - **Outcome C (finite framework defaults)** applies to headers, header count, cookies, parameters, form bodies, multipart metadata, and abandoned-body swallowing. The exact defaults are recorded below. There is no current evidence for replacing them.
@@ -12,28 +12,15 @@ No application behavior or OpenAPI schema changes result. There is no new applic
 
 ## Request parsing paths
 
-All typed bodies in the production tree are JSON. Spring MVC's Jackson converter reads the servlet input stream and constructs the target DTO directly; it does not first buffer the complete body as a byte array. This is not a memory/work bound: JSON tokens, strings, arrays, object state, and ignored input can be allocated or scanned before Bean Validation runs.
+Typed application bodies use JSON. Spring MVC's Jackson converter reads the servlet stream into the target DTO. Jackson's default `StreamReadConstraints` cap nesting depth and individual number, string, and property-name lengths. Total document length and token count remain unlimited by default, and the repository supplies no overrides. The parser can allocate objects and scan ignored input before Bean Validation runs.
 
 The Stripe endpoint uses Spring's string converter. It consumes the entire body into a Java `String` before the controller calls signature verification. The exact received string is passed to Stripe without parse/re-serialization. No Tomcat or Spring MVC raw-body byte ceiling protects that conversion.
 
 There is no production `@RequestPart`, `MultipartFile`, servlet input-stream/reader access, or form-urlencoded body handler. Tomcat parses form bodies into parameters only when parameter access triggers it. Standard servlet multipart support is on the classpath, but no route consumes parts. A future form/upload endpoint must repeat this audit.
 
-## Body-bearing endpoint inventory
+## Body conversion and validation
 
-Unless a controller declares another media type, these `@RequestBody` methods use Spring MVC content negotiation; the supported application contract and tests use `application/json`. Every authenticated request may cause JWT parsing and an active-user DB lookup in the security filter before controller invocation.
-
-| Method and path | Representation and semantic limits | Access | Work after conversion |
-| --- | --- | --- | --- |
-| `POST /api/v1/auth/login` | `LoginRequestDTO`: email required/email/max 255 characters; password required/max 72 UTF-8 bytes | Public | User lookup, BCrypt verification for an existing account, JWT creation on success |
-| `POST /api/v1/auth/register` | `RegisterRequestDTO`: email max 255; password 8–72 characters and max 72 UTF-8 bytes; repeated password required/max 72 UTF-8 bytes; first/last name max 100 each | Public | BCrypt hash, role/user reads and registration write |
-| `POST /api/v1/me/cart/items` | `AddToCartRequestDTO`: product UUID required; quantity at least 1 | Authenticated | Cart/product reads and transactional writes |
-| `PATCH /api/v1/me/cart/items/{productId}` | `UpdateCartItemRequestDTO`: quantity required and at least 1 | Authenticated | Cart/product reads and transactional writes |
-| `POST /api/v1/me/orders/checkout` | `OrderCheckoutRequestDTO`: discount code 3–20 when present; notes max 500; `Idempotency-Key` required/nonblank/max 128 characters | Authenticated | Cart/order/inventory DB work and bounded Stripe provider work |
-| `POST /api/v1/webhooks/stripe` | Raw `String`; no semantic or transport length constraint | Public, authenticated by Stripe signature | Signature verification, provider-event construction, idempotency and order/payment DB work |
-| `POST /api/v1/admin/products`; `PUT /api/v1/admin/products/{id}` | `ProductCreateDTO`: name max 255, SKU max 50, description max 5,000; price/stock/UUID constraints; each non-null image URL is max 512 Java UTF-16 code units; no repository-owned image count maximum | ADMIN | Category/product reads and writes |
-| `POST /api/v1/admin/categories`; `PUT /api/v1/admin/categories/{id}` | `CategoryCreateDTO`: name max 150; description max 500; optional parent UUID | ADMIN | Category reads and writes |
-| `PUT /api/v1/admin/users/{id}` | `UserUpdateDTO`: first/last name required/max 100 each | ADMIN | User read and write |
-| `POST /api/v1/reviews` | `ProductReviewRequestDTO`: product UUID required; rating 1–5; comment max 1,000 | Authenticated | Product/purchase/review reads and write |
+Use the [generated OpenAPI contracts](../api/overview.md) and their controller and DTO sources for supported operations and semantic limits. Spring MVC performs body conversion before DTO validation, and bearer authentication can perform a database lookup before MVC reads a body. See [HTTP capacity](./http-capacity.md#representative-resource-shapes) for the downstream work admitted by representative operations.
 
 The product-image item bound mirrors the existing `VARCHAR(512)` persistence width conservatively: PostgreSQL measures characters, while Bean Validation applies `CharSequence.length()` and therefore counts Java UTF-16 code units. The repository contains no product, client, response-size, or deployment evidence from which to select a numeric gallery maximum, so the collection intentionally has no item-count constraint; measured production payload and rendering requirements are needed before selecting one. Generic raw-body boundedness remains a separate concern that must occur before DTO construction.
 
@@ -45,14 +32,14 @@ Migration V48 normalizes historical rows by their previous `sort_order`, with im
 
 ## Effective Tomcat and servlet limits
 
-The repository does not override these Tomcat 11.0.25 defaults:
+The following limits apply with the repository's Spring Boot and embedded Tomcat configuration.
 
 | Surface | Effective value | Scope and rejection behavior |
 | --- | --- | --- |
 | Request line plus request headers | 8,192 bytes (`maxHttpRequestHeaderSize`) | Connector parsing; rejected before servlet/controller execution, commonly HTTP 400 or a closed connection if no response can be written |
 | Header count | 100 (`maxHeaderCount`) | Connector-wide aggregate; no custom per-header limits |
 | Cookie count | 200 (`maxCookieCount`) | Tomcat cookie parsing; stateless authentication does not use cookies |
-| Request parameters | 1,000 (`maxParameterCount`) | Query plus parsed form/multipart parameters; excess parameters are ignored after the limit; not a JSON token limit |
+| Request parameters | 1,000 (`maxParameterCount`) | Applies to query and parsed form/multipart parameters. Tomcat raises a parameter parsing exception when the count is exceeded. |
 | Form POST converted to parameters | 2 MiB (`maxPostSize`) | Form-urlencoded/parameter conversion only; **does not limit JSON or Stripe raw strings** |
 | Multipart parts | 50 (`maxPartCount`) | Multipart only; no current endpoint requests parts |
 | Header bytes per multipart part | 512 (`maxPartHeaderSize`) | Multipart only |
@@ -64,7 +51,7 @@ The repository does not override these Tomcat 11.0.25 defaults:
 
 ## Slow clients and execution timing
 
-Tomcat defaults `disableUploadTimeout=true`, and Spring Boot 4.1.1 does not change it. Thus mandatory production `server.tomcat.connection-timeout` applies while waiting for the request URI line and to socket reads while Spring/Jackson consumes a body. The otherwise-default 300-second `connectionUploadTimeout` is inactive unless `disableUploadTimeout=false`; this repository does not change it.
+Tomcat defaults `disableUploadTimeout` to `true`, which Spring Boot 4.2.0 leaves in effect. The configured production `server.tomcat.connection-timeout` therefore covers request-line and body socket reads. The separate default 300-second `connectionUploadTimeout` would apply only with `disableUploadTimeout=false`.
 
 This is a socket-read inactivity timeout, not a total upload deadline: a sender delivering data before each read times out can retain an admitted connection and, during MVC conversion, a worker for longer. The edge must own an absolute upload duration or minimum-rate policy if needed. After conversion, this timeout does not bound controller, BCrypt, DB, or provider work.
 
@@ -82,7 +69,7 @@ Login and registration constraints prevent oversized accepted credentials from r
 - A body-read timeout may close the connection or surface as I/O/error response depending on progress. It is not an execution timeout and need not invoke a controller.
 - Form, multipart, and swallowed-body limits have container-specific pre-controller behavior and are not current endpoint contracts. Do not advertise a uniform status.
 
-Standard `http.server.requests` and `tomcat.global.*` cover requests reaching their instrumentation points. Pre-servlet rejection and disconnected/slow clients need edge, connector, and host evidence. No metric, unbounded tag, or alert threshold is added.
+Standard `http.server.requests` covers requests reaching application instrumentation. Pre-servlet rejection and disconnected or slow clients need edge and host evidence, supplemented by [connector metrics where available](./http-capacity.md#standard-metrics).
 
 ## Production evidence gate
 

@@ -2,11 +2,11 @@
 
 ## Runtime model and audited defaults
 
-The resolved runtime is Java 21, Spring Boot 4.1.1, Spring MVC, and embedded Tomcat 11.0.25 using its NIO HTTP/1.1 connector. Controllers return ordinary values or `ResponseEntity` values. Production code has no MVC `Callable`, `DeferredResult`, `WebAsyncTask`, `SseEmitter`, `StreamingResponseBody`, `@Async`, virtual-thread setting, servlet executor, or HTTP `Executor`/`TaskExecutor` override. Each admitted request therefore occupies a Tomcat worker while controller, security, database, BCrypt, and provider work executes. Scheduled workers have their separate Spring scheduler and are not an HTTP offload path.
+The resolved runtime is Java 21, Spring Boot 4.2.0, Spring MVC, and embedded Tomcat 11.0.25 using its NIO HTTP/1.1 connector. Controllers return ordinary values or `ResponseEntity` values. Production code has no MVC `Callable`, `DeferredResult`, `WebAsyncTask`, `SseEmitter`, `StreamingResponseBody`, `@Async`, virtual-thread setting, servlet executor, or HTTP `Executor`/`TaskExecutor` override. Each admitted request therefore occupies a Tomcat worker while controller, security, database, BCrypt, and provider work executes. Scheduled workers have their separate Spring scheduler and are not an HTTP offload path.
 
 Before the production profile overrides below, the effective Spring Boot/Tomcat policy is:
 
-| Control | Tomcat 11.0.25 default | Spring Boot 4.1.1 default applied to embedded Tomcat | Repository production policy |
+| Control | Tomcat 11.0.25 default | Spring Boot 4.2.0 default applied to embedded Tomcat | Repository production policy |
 | --- | --- | --- | --- |
 | Worker maximum | 200 | 200 (`server.tomcat.threads.max`) | Mandatory `SERVER_TOMCAT_THREADS_MAX` |
 | Minimum spare workers | 10 | 10 (`server.tomcat.threads.min-spare`) | Inherited; this is an eager/spare floor, not an admission ceiling |
@@ -16,7 +16,7 @@ Before the production profile overrides below, the effective Spring Boot/Tomcat 
 | Keep-alive idle timeout | Falls back to `connectionTimeout` when unset | No separate override; consequently follows the configured connection timeout | Inherited fallback |
 | Requests per keep-alive connection | 100 (`maxKeepAliveRequests`) | 100 (`server.tomcat.max-keep-alive-requests`) | Inherited |
 
-No custom connector, protocol handler, Tomcat executor, maximum keep-alive connection override, or maximum request connection override exists. The four mandatory values use Spring Boot's native `server.tomcat.*` binding rather than a duplicate application model. Missing placeholders or values that cannot bind/start Tomcat fail production startup. Numeric values are deliberately absent: worker, connection, backlog, and read-timeout budgets depend on per-replica CPU and memory, Hikari capacity, replica and edge topology, traffic mix, and latency/drain budgets. The deployment must validate positive, Tomcat-supported values as part of its configuration release.
+No custom connector, protocol handler, Tomcat executor, maximum keep-alive connection override, or maximum request connection override exists. The four mandatory values use Spring Boot's native `server.tomcat.*` binding and the production validator checks positivity. Boot converts the connection timeout to a signed 32-bit millisecond value, so verify that the effective value remains positive and fits that range before releasing a deployment. Worker, connection, backlog, and read-timeout budgets depend on per-replica CPU and memory, Hikari capacity, replica and edge topology, traffic mix, and latency/drain budgets.
 
 With Tomcat's default `disableUploadTimeout=true`, `connection-timeout` also applies to socket reads while Spring/Jackson consumes a request body. It is a per-read inactivity timeout, not an absolute upload or whole-request deadline: a client that keeps supplying bytes can retain the connection and parsing worker longer. The otherwise-default 300-second `connectionUploadTimeout` is inactive. The keep-alive timeout defaults to `connection-timeout` while a persistent connection waits for another request. After body conversion/controller execution progresses without a blocked socket read, this listener setting does not time out checkout, a database transaction, a lock wait, BCrypt, or Stripe. See [Inbound HTTP request resource bounds](./http-request-bounds.md) for the complete audit.
 
@@ -61,9 +61,9 @@ BCrypt work occurs on Tomcat workers. Raising the worker ceiling without CPU evi
 
 A webhook blocked on replay uniqueness or an Order, Payment, Product, or Cart lock keeps its Tomcat worker and its
 borrowed Hikari connection for the same interval. Neither `server.tomcat.connection-timeout` nor Hikari
-`connectionTimeout` bounds that post-admission database wait. With no repository-owned PostgreSQL lock or statement
-timeout, the duration remains deployment-owned; the capacity consequence is one worker and one pool connection per
-blocked webhook, not an independent queue. A client or edge deadline can stop waiting for the HTTP response without
+`connectionTimeout` bounds that post-admission database wait. Production requires finite effective PostgreSQL lock
+and statement timeouts on each new runtime connection, with durations chosen by the deployment. Each blocked webhook
+occupies one worker and one pool connection. A client or edge deadline can stop waiting for the HTTP response without
 proving cancellation of the servlet transaction.
 
 ## Hikari interaction and overload semantics
@@ -80,6 +80,13 @@ Graceful shutdown marks readiness as refusing traffic and pauses new Tomcat requ
 
 ## Standard metrics
 
-With Actuator and Micrometer, the exact stack registers standard Tomcat meters when the connector is running, including `tomcat.threads.busy`, `tomcat.threads.current`, `tomcat.threads.config.max`, `tomcat.connections.current`, `tomcat.connections.keepalive.current`, and `tomcat.connections.config.max`. Standard request instrumentation publishes `http.server.requests` with count and duration, and Tomcat's global binder publishes connector traffic/error/request meters under `tomcat.global.*`.
+Standard request instrumentation publishes `http.server.requests` with count and duration. Micrometer can also
+read Tomcat connector MBeans for `tomcat.threads.busy`, `tomcat.threads.current`, `tomcat.threads.config.max`,
+`tomcat.connections.current`, `tomcat.connections.keepalive.current`, `tomcat.connections.config.max`, and
+`tomcat.global.*`. This requires `server.tomcat.mbeanregistry.enabled=true`, which the repository profiles leave at
+the Spring Boot default of `false`.
 
-There is no standard application counter that fully represents an OS accept-backlog overflow or promises a particular rejected-connection response. Correlate edge connection/rejection signals and host TCP backlog evidence with Tomcat connection/thread meters, `http.server.requests`, Hikari pending/acquisition/timeout meters, readiness, PostgreSQL lock telemetry, and Stripe observations. Keep framework-defined URI/method/status tags bounded; never add raw paths, user/email/IP/request identifiers, or provider identifiers. Thresholds and alerts remain deployment-owned.
+OS accept-backlog overflow requires edge and host evidence. Correlate those signals with `http.server.requests`,
+Hikari pending/acquisition/timeout meters, readiness, PostgreSQL lock telemetry, Stripe observations, and any enabled
+Tomcat connector meters. Keep framework-defined URI, method, and status tags bounded. Exclude raw paths,
+user/email/IP/request identifiers, and provider identifiers. Thresholds and alerts remain deployment-owned.

@@ -74,19 +74,18 @@ contract and require investigation rather than blind mutation.
 
 ## Contradictory provider success after local cancellation
 
-A succeeded PaymentIntent presented for local `CANCELLED + FAILED` fails closed. The webhook transaction rolls back,
-including event-ID registration, so Stripe may retry it; inventory is not re-reserved, the cart is not reconciled, and
-no notification/outbox event is emitted. Repeated delivery is deliberately not automatic compensation. The conflict
-log includes the order ID, payment ID, provider PaymentIntent ID, and both local statuses. For the supported
-cancellation path, `CANCELLED + FAILED` also proves that reserved inventory was released in the same committed
-transaction; that inference is not safe for directly mutated or unverified legacy data.
+A succeeded PaymentIntent presented for local `CANCELLED + FAILED` fails closed. The webhook transaction rolls back
+event-ID registration and financial mutations. After rollback, the webhook processor records an immutable observation in
+a separate transaction and returns a webhook error. Same-event retries leave one observation. The protected ADMIN
+surface supports inspection and append-only investigation dispositions. See [Stripe payment conflict evidence](./stripe-payment-conflict-evidence.md)
+for covered contradictions, failure handling, and operator authority. For the supported cancellation path,
+`CANCELLED + FAILED` also establishes that inventory release committed with the cancellation.
 
 Operators must use those identifiers with Stripe's event/delivery record and protected order reads to establish the
-provider and local histories before deciding an external refund or other reviewed compensation. A direct webhook
-conflict has no repository-owned requeue command: retryability means that event registration was rolled back, not that
-the contradiction will heal. When the same conflict is found by reservation expiration, the work record additionally
-retains bounded attempts and the last error for protected ADMIN inspection and recovery. Replaying either path without
-changing the underlying contradictory facts will fail again.
+provider and local histories before deciding an external refund or other reviewed compensation. Stripe can retry a
+rolled-back webhook registration. The application preserves the contradiction for investigation and leaves inventory,
+cart, order, and payment unchanged. Reservation expiration retains its own attempt and error details on the work record;
+durable Stripe event conflict evidence belongs to the authenticated webhook path.
 
 ## Persistence and ownership boundaries
 

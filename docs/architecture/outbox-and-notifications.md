@@ -105,11 +105,15 @@ app.notification.smtp.write-timeout=PT30S
 
 The default Compose stack deliberately omits `SPRING_MAIL_HOST` and `SPRING_MAIL_PORT`, so disabled notification SMTP does not activate Spring Mail or make application health depend on an SMTP server. To opt in under Compose, supply `APP_NOTIFICATION_SMTP_ENABLED=true` together with Spring Boot's required `SPRING_MAIL_HOST` and any provider-required port, authentication, or TLS variables in a deployment-specific Compose override. Username, password, authentication, TLS, STARTTLS, and a custom port remain optional at the repository boundary because unauthenticated internal relays are supported. Do not add a placeholder mail host to the default stack. SMTP is neither a readiness nor a liveness dependency; DNS, reachability, credentials, certificate trust, sender authorization, and relay policy are verified operationally and delivery failures continue through the notification retry/recovery path.
 
-## Event metadata/versioning transition plan
+## Event metadata and versioning decision
 
 The current outbox contract intentionally stores routing and version metadata outside the JSON payload: `outbox_events.event_type` remains the handler routing source, `outbox_events.event_version` stores queryable positive version metadata, and `outbox_events.payload` contains the raw event-specific payload. Legacy rows and payloads without metadata correspond to implicit version `1`; the schema default stores existing and new rows as version `1`. Existing rows therefore contain raw `OrderPlacedEventPayload` JSON, not an envelope, and new `OrderPlaced` events keep that non-enveloped payload shape. The current supported `OrderPlaced` event version is `1`: the recorder writes version `1` explicitly, and the notification handler accepts only version `1`.
 
-### Evaluated options
+Migration V38 implemented the defaulted version column. The ADMIN outbox API exposes that value in list/detail results
+and filters by exact version. Producer and consumer behavior still uses version 1. The original options and proposed
+sequence below record the design context. Envelope support remains a future option.
+
+### Original options
 
 | Option | Compatibility and migration impact | Producer changes | Handler changes | Test coverage | Operational/admin API impact | Risks |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -118,7 +122,7 @@ The current outbox contract intentionally stores routing and version metadata ou
 | Introduce `EventEnvelope<T>` JSON wrapper in `payload` | Breaking if handlers switch directly to envelope parsing, because existing rows are raw payloads. No schema migration, but JSON shape changes. | Recorders write `{metadata..., payload:{...}}` instead of raw payload. | Handlers must unwrap envelope before parsing the typed payload. | Dual-shape parser tests for raw and enveloped JSON; producer tests for the new shape; processor retry tests for parse failures. | Admin detail payload display changes shape for new rows, which can surprise operators and clients that inspect payload. | Highest compatibility risk unless dual-read is implemented before any producer writes envelopes. |
 | Support both legacy raw payloads and new enveloped payloads during a transition period | No immediate migration required. Backward compatible if introduced as read-only support first. | Initially none; later producers can opt in event-by-event. | Add an envelope-aware parser that detects wrapper shape and falls back to raw typed payload parsing. | Handler/parser tests for legacy raw payloads, valid envelopes, malformed envelopes, unknown/unsupported versions, and required-field validation after unwrapping. | Admin APIs can remain unchanged, but documentation should state that payload may be raw or enveloped only after producer opt-in. | More parser complexity; ambiguous wrapper field names must be reserved and validated consistently. |
 
-### Recommended sequence
+### Original transition sequence
 
 1. Preserve `event_type` as the authoritative routing source. The processor already dispatches by the `event_type` column, so routing should not move into JSON metadata.
 2. First implementation PR: add tests and documentation that lock in legacy raw `OrderPlacedEventPayload` support and define version `1` as the implicit version for rows without metadata. Do not change the producer payload shape, processor behavior, or schema in that PR.
@@ -141,7 +145,9 @@ Handler exceptions, persistence exceptions, and transaction commit failures are 
 
 Locks are therefore held for one event attempt rather than for the entire poller batch. One failed transactional handler dependency can roll back only that event's worker attempt; it cannot roll back successful events that already committed in the same coordinator batch. If another processor changes the row before failure recording, the recorder skips rather than overwriting the newer state.
 
-Delivery remains at-least-once. A committed handler side effect can still be followed by a retry after crashes or uncertain outcomes, so notification creation must continue to use the outbox event id as `sourceEventId` and rely on the existing idempotency lookup plus partial unique index.
+The current handler's notification write commits with the outbox success transition. Attempts that roll back can be
+retried. Notification creation also uses the source event ID to deduplicate reprocessed or legacy work. External
+notification delivery is a separate at-least-once operation under the claim and finalization contract below.
 
 ### Idempotency review for notification creation
 

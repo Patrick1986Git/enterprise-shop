@@ -111,13 +111,13 @@ The complete verification lifecycle also needs Python 3, Git, a running Docker d
 
 ```bash
 python3 scripts/build-ryuk-candidate.py --no-analysis
-./mvnw -B clean verify
+SPRING_PROFILES_ACTIVE=test ./mvnw -B clean verify
 python3 scripts/check-ryuk-cleanup.py
 ```
 
-Preparation verifies the pinned upstream archive and patch, immutable Go 1.26.10 Alpine 3.24 builder, repeated executable bytes, module checksums, selected upstream cleanup tests and exact scratch image contents against the reviewed candidate receipt. It loads the resulting local image; it publishes nothing and never falls back to official Ryuk. `--no-analysis` omits downloading/compiling govulncheck and contacting the Go advisory database for local preparation. Hosted CI and CodeQL omit that flag and retain mandatory source/binary vulnerability analysis; local preparation is not a security approval. A network restriction affecting `vuln.go.dev` leaves local advisory verification unverified and requires successful hosted evidence for the exact final HEAD.
+Preparation verifies the pinned upstream archive and patch, immutable Go 1.27.5 Alpine 3.25 builder, repeated executable bytes, module checksums, selected upstream cleanup tests, and exact scratch image contents against the [reviewed Ryuk receipt](../../.github/security/ryuk/candidate.json). Testcontainers uses the resulting runner-local image by its reviewed reference. `--no-analysis` prepares it for local execution without compiling govulncheck or contacting the advisory database. Hosted CI and CodeQL build the candidate with the mandatory source and binary analysis.
 
-The Go 1.26.10 compiler repair responds to [GO-2026-6809 / CVE-2026-111943](https://pkg.go.dev/vuln/GO-2026-6809), published after the previous Go 1.26.9 verification. It retains the reviewed Ryuk program source and dependencies while changing executable and image identities. Historical clean reports do not authorize reuse of that older image. Choose a new preparation directory after updating this security change; the current candidate still requires fresh hosted analysis and runtime verification. The coordinated gosu and Trivy compiler changes and their trust boundaries are described in [container security](container-security.md#reviewed-unpublished-ryuk-rebuild).
+The Go 1.26.10 repair for [GO-2026-6809 / CVE-2026-111943](https://pkg.go.dev/vuln/GO-2026-6809) is historical. Use the current receipt after a compiler change and choose a new preparation directory. See the [Ryuk qualification history](container-security.md#reviewed-unpublished-ryuk-rebuild) for the later compiler changes and the separate gosu and Trivy boundaries.
 
 Preparation also writes `.tmp/ryuk-python-identity.json` after successful validation,
 including when a custom evidence directory is used. The real Ryuk integration
@@ -129,7 +129,7 @@ To reuse an existing preparation for the same HEAD, revalidate its complete buil
 
 ```bash
 python3 scripts/build-ryuk-candidate.py --no-analysis --reuse
-./mvnw -B clean verify
+SPRING_PROFILES_ACTIVE=test ./mvnw -B clean verify
 python3 scripts/check-ryuk-cleanup.py
 ```
 

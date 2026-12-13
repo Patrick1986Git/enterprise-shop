@@ -398,7 +398,7 @@ Prefer the narrowest useful test that proves the change.
 
 ### Test style rules
 
-- Follow the existing JUnit 5, AssertJ, Mockito, and Spring test style already used in the repository.
+- Follow the existing JUnit Jupiter, AssertJ, Mockito, and Spring test style already used in the repository.
 - Keep test names descriptive and aligned with current naming conventions.
 - Reuse existing fixtures and support utilities where appropriate.
 - Prefer realistic contract-focused tests over artificial ones.
@@ -513,12 +513,12 @@ Only change real source files and relevant top-level project files when necessar
 
 ## Commands for verification
 
-Use the checked-in Maven Wrapper. The complete verification lifecycle requires Java 21 and Docker for PostgreSQL Testcontainers tests.
+Use the checked-in, checksum-verified Maven Wrapper and a Java 21 JDK. Before full verification, follow the [reviewed Ryuk and Docker prerequisites](docs/operations/local-development.md#maven-and-testcontainers-verification).
 
 Typical verification commands include:
 
 ```bash
 ./mvnw test
-./mvnw -B clean verify
+SPRING_PROFILES_ACTIVE=test ./mvnw -B clean verify
 ./mvnw -q -DskipTests compile
 ```

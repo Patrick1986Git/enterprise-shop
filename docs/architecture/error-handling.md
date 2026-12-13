@@ -20,6 +20,8 @@ Errors are serialized as `ApiError`:
 | Constraint violations (`ConstraintViolationException`) | `400` | `VALIDATION_FAILED` | `errors` maps property paths to messages. |
 | Invalid path/query parameter type (`MethodArgumentTypeMismatchException`) | `400` | `REQUEST_INVALID` | Includes `parameter` and `expectedType`. |
 | Malformed or invalid request body (`HttpMessageNotReadableException`) | `400` | `REQUEST_INVALID` | Distinguishes malformed JSON from invalid body values through message resolution. |
+| Unsupported HTTP method (`HttpRequestMethodNotSupportedException`) | `405` | `METHOD_NOT_ALLOWED` | Preserves Spring's `Allow` header when provided. |
+| Unsupported request media type (`HttpMediaTypeNotSupportedException`) | `415` | `UNSUPPORTED_MEDIA_TYPE` | Preserves Spring's negotiation headers, including `Accept` and `Accept-Patch` when provided. |
 | Missing query/form parameter (`MissingServletRequestParameterException`) | `400` | `REQUEST_INVALID` | Includes `parameter` and `expectedType`. |
 | Missing request header (`MissingRequestHeaderException`) | `400` | `REQUEST_INVALID` | Includes header name as `parameter` and expected Java type when available. |
 | Optimistic locking conflict (`ObjectOptimisticLockingFailureException`) | `409` | `OPTIMISTIC_LOCK_CONFLICT` | Used for concurrent update conflicts. |

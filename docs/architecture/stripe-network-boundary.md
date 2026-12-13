@@ -2,11 +2,11 @@
 
 ## Audited SDK behavior
 
-The repository pins Stripe Java `33.3.0`. In that version the legacy static/global configuration defaults to a 30-second connect timeout, an 80-second read timeout, and two network retries. A newly built `StripeClient` has the same timeout defaults but zero retries unless configured. The SDK's default transport is `HttpURLConnection`; it creates a connection for each request and does not own an application-visible connection pool. JVM `HttpURLConnection` keep-alive behavior may reuse underlying connections, but the repository neither configures nor depends on a Stripe pool.
+The repository pins Stripe Java `33.4.2`. Its legacy static configuration defaults to a 30-second connect timeout, an 80-second read timeout, and two network retries. A newly built `StripeClient` has the same timeout defaults and starts with zero retries. The default transport opens an `HttpURLConnection` for each request. The JVM can reuse underlying connections through keep-alive.
 
 The SDK retry wrapper is operation-agnostic, so its configured retry count applies equally to PaymentIntent create, retrieve, and cancel. It retries connection failures whose cause is `ConnectException` or `SocketTimeoutException`, responses explicitly marked `Stripe-Should-Retry: true`, HTTP 409, and HTTP 5xx; `Stripe-Should-Retry: false` takes precedence. Backoff is exponential with jitter, with a 500 ms minimum and 5 second maximum. Each retry sends the same constructed request, including its idempotency header.
 
-These facts are tied to the pinned SDK source: [global defaults](https://github.com/stripe/stripe-java/blob/v33.3.0/src/main/java/com/stripe/Stripe.java), [`StripeClient` defaults and configuration](https://github.com/stripe/stripe-java/blob/v33.3.0/src/main/java/com/stripe/StripeClient.java), [retry decisions and backoff](https://github.com/stripe/stripe-java/blob/v33.3.0/src/main/java/com/stripe/net/HttpClient.java), and [`HttpURLConnection` timeout application](https://github.com/stripe/stripe-java/blob/v33.3.0/src/main/java/com/stripe/net/HttpURLConnectionClient.java). An SDK upgrade must re-audit those contracts.
+Recheck the defaults, retry decisions, backoff, and timeout application when upgrading the SDK. [Stripe Java 33.4.2 sources](https://repo.maven.apache.org/maven2/com/stripe/stripe-java/33.4.2/stripe-java-33.4.2-sources.jar)
 
 ## Ownership model: deployment-owned values
 

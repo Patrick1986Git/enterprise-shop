@@ -34,8 +34,8 @@ Configuration validity is repository-owned and invalid batch, schedule, retry-de
 - `pendingCount`, `processedCount`, `failedCount`, `deadLetterCount`, and `totalCount`: event counts by processing state and overall total.
 - `requeuedEventCount`: number of events that have been manually requeued at least once.
 - `totalRequeueCount`: total number of manual requeue actions recorded across events.
-- `stalePendingCount`: number of `PENDING` events older than `staleThresholdMinutes` by `createdAt`.
-- `staleFailedCount`: number of `FAILED` events whose `lastAttemptAt` is older than `staleThresholdMinutes`.
+- `stalePendingCount` counts `PENDING` events whose `createdAt` is at or before the stale cutoff.
+- `staleFailedCount` counts `FAILED` events whose `lastAttemptAt` is at or before the stale cutoff.
 - `highAttemptFailedCount`: number of `FAILED` events with `attempts >= highFailedAttemptsThreshold`.
 - `staleThresholdMinutes`: staleness threshold used for stale pending and stale failed indicators. The current value is `15`.
 - `highFailedAttemptsThreshold`: attempt threshold used for high-attempt failed indicators. The current value is `3`.
@@ -51,8 +51,8 @@ Configuration validity is repository-owned and invalid batch, schedule, retry-de
 
 `GET /api/v1/admin/outbox-events` supports `problemType` for common operational investigations:
 
-- `STALE_PENDING`: returns `PENDING` events older than the stale threshold by `createdAt`.
-- `STALE_FAILED`: returns `FAILED` events whose `lastAttemptAt` is older than the stale threshold.
+- `STALE_PENDING` returns `PENDING` events whose `createdAt` is at or before the stale cutoff.
+- `STALE_FAILED` returns `FAILED` events whose `lastAttemptAt` is at or before the stale cutoff.
 - `HIGH_ATTEMPT_FAILED`: returns `FAILED` events with `attempts >= highFailedAttemptsThreshold`.
 - `DEAD_LETTER`: returns `DEAD_LETTER` events that reached terminal retry handling and require operational review.
 

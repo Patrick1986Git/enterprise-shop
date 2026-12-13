@@ -3,7 +3,7 @@
 Use this manually only on the sole owner's local Ubuntu installation. The approved authority and limitations are in
 [the architecture contract](../architecture/local-administrator-credential-recovery.md). Apply V53 with Flyway; do not edit
 V50–V52. Use a verified Java 21 JDK/application JAR and PostgreSQL 18. Follow the existing local-development verification
-procedure, including the reviewed Ryuk preparation and `./mvnw -B clean verify`, before operating. CI uses synthetic tests
+procedure, including the reviewed Ryuk preparation and `SPRING_PROFILES_ACTIVE=test ./mvnw -B clean verify`, before operating. CI uses synthetic tests
 and must never receive the real operator password, application password or emergency proof.
 
 Keep application traffic/workers stopped during these owner operations. Keep runtime, Flyway, V51 operator and reset

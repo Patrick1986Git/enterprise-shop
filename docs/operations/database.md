@@ -53,7 +53,7 @@ or proxy allowance, concurrency and transaction-duration evidence, rollout polic
 repository owns none of those numbers.
 
 `DATABASE_MINIMUM_IDLE` is also per replica. A warm floor therefore consumes idle server connections as replicas and
-rollout overlap increase. HikariCP 7.0.2 uses `minimumIdle = maximumPoolSize` when minimum idle is omitted, producing a
+rollout overlap increase. HikariCP 7.1.0 uses `minimumIdle = maximumPoolSize` when minimum idle is omitted, producing a
 fixed-size pool, so production requires an explicit choice rather than accidentally inheriting that behavior. Zero is
 valid when the deployment chooses elastic creation; a positive warm floor requires deployment evidence.
 
@@ -64,7 +64,7 @@ request, worker, and shutdown budgets. It is not a transaction timeout and must 
 or notification/reservation claim leases: those bound different operations and a complete workflow may acquire more
 than one connection in separate transactions.
 
-HikariCP 7.0.2 continues to own the unconfigured lifecycle defaults: 5-second validation timeout, 10-minute idle
+HikariCP 7.1.0 continues to own the unconfigured lifecycle defaults: 5-second validation timeout, 10-minute idle
 timeout, 30-minute maximum lifetime, 2-minute keepalive, and 1-millisecond initialization-failure timeout. The
 deployment must override relevant standard `spring.datasource.hikari.*` properties when a PostgreSQL service, network,
 or proxy imposes a shorter connection lifetime or different keepalive policy. In particular, introducing PgBouncer,
@@ -82,7 +82,7 @@ service and separate PostgreSQL and one-shot role-bootstrap services; it does no
 
 ## SQL, lock-wait, and transaction boundedness
 
-The resolved runtime stack is Spring Boot 4.1.1, Hibernate ORM 7.4.5.Final, PostgreSQL JDBC 42.7.12, HikariCP 7.0.2,
+The resolved runtime stack is Spring Boot 4.2.0, Hibernate ORM 7.4.15.Final, PostgreSQL JDBC 42.7.12, HikariCP 7.1.0,
 Java 21, and the repository's `postgres:18-alpine` server image. The following timeout layers are independent:
 
 | Layer | Current repository contract | What it does not bound |
@@ -107,7 +107,9 @@ detects the disconnected session.
 
 ### Blocking-lock inventory
 
-The production tree has the following explicit lock acquisition sites:
+These are key lock acquisition sites in the production tree. Blocking-lock descriptions refer to the SQL operation
+before PostgreSQL applies the session's effective wait policy. The production runtime policy below supplies finite
+lock and statement bounds.
 
 | Site | Purpose and contention class | Current wait behavior |
 | --- | --- | --- |
@@ -129,7 +131,7 @@ The production tree has the following explicit lock acquisition sites:
 | `NotificationRepository` claim query | Notification delivery claim coordination. | `FOR UPDATE SKIP LOCKED` deliberately avoids row-lock waits. |
 | `ProductCatalogFacadeImpl.restoreInventory` | Explicit JDBC `SELECT stock ... FOR UPDATE` before inventory restoration. | Inventory serialization, potentially unbounded. |
 
-`StripeWebhookEventRepository.insertIgnoreDuplicate` is the only native modifying query outside those repositories. Its
+`StripeWebhookEventRepository.insertIgnoreDuplicate` is another wait point. Its
 `INSERT ... ON CONFLICT DO NOTHING` has no explicit lock clause, but PostgreSQL uniqueness/index conflict resolution can
 still wait for a concurrent transaction. Ordinary ORM inserts, updates, deletes, foreign-key checks, and unique checks
 can likewise wait even though no lock syntax appears in repository source. Consequently the explicit-lock list is not
@@ -137,22 +139,23 @@ a claim that all other SQL is non-blocking.
 
 ### Stripe webhook wait and lock order
 
-Signature verification completes before the webhook transaction first borrows a connection. Once
-`PaymentServiceImpl.handleWebhook` enters its transaction, every supported event first executes the replay-barrier
+`PaymentServiceImpl.handleWebhook` verifies the signature before it attempts replay registration or acquires financial
+row locks. For an authenticated Stripe event with an ID and type, the transactional handler executes the replay-barrier
 `INSERT ... ON CONFLICT DO NOTHING`. A concurrent uncommitted insert of the same Stripe event ID makes PostgreSQL wait
 for that transaction's unique-index decision. During that wait the request retains its Tomcat worker, one borrowed
 Hikari connection, and its open transaction. It holds no Order, Payment, Product, or Cart row lock yet. If the winner
 commits, the waiter returns duplicate and commits no other mutation; if the winner rolls back, the waiter inserts the
 barrier and continues. The integration contract proves both branches by observing the waiting backend in
-`pg_stat_activity`, without using a sleep as synchronization. No repository configuration bounds this wait.
+`pg_stat_activity`, without using a sleep as synchronization. The [production runtime wait policy](#ownership-decision)
+requires finite PostgreSQL lock and statement timeouts on each new pool connection. The deployment supplies the values.
 
 After a new supported terminal event passes the barrier, database work is ordered as follows:
 
 | Outcome | Ordered operations and possible waits | Locks already held at each wait |
 | --- | --- | --- |
-| Succeeded | replay insert; Order `FOR UPDATE`; Payment `FOR UPDATE`; provider/money validation and status writes; Cart `FOR UPDATE` when a Cart exists; Cart-item reconciliation; commit | The Payment wait holds the replay unique-key effect and Order lock. The Cart wait additionally holds Payment. On failure, the outer transaction rolls back barrier, statuses, provider attachment, and Cart changes. |
-| Canceled | replay insert; Order `FOR UPDATE`; Payment `FOR UPDATE`; sorted Product `FOR UPDATE` locks (including the explicit hidden-Product query); inventory/status writes; commit | Each Product wait holds the replay effect, Order and Payment locks, plus earlier Product locks in UUID order. Rollback removes the barrier and restores all pre-transaction financial and stock state. |
-| Payment failed | replay insert; Order `FOR UPDATE`; Payment `FOR UPDATE`; provider attachment/status write; commit | The Payment wait holds the replay effect and Order lock. Rollback removes both the barrier and mutations. |
+| Succeeded | replay insert, pessimistic Order and Payment row locks, provider/money validation and status writes, Cart row lock and reconciliation when a Cart exists, commit | The Payment wait holds the replay unique-key effect and Order lock. The Cart wait additionally holds Payment. On failure, the outer transaction rolls back barrier, statuses, provider attachment, and Cart changes. |
+| Canceled | replay insert, pessimistic Order and Payment row locks, sorted Product locks (including the explicit hidden-Product query), inventory/status writes, commit | Each Product wait holds the replay effect, Order and Payment locks, plus earlier Product locks in UUID order. Rollback removes the barrier and restores all pre-transaction financial and stock state. |
+| Payment failed | replay insert, pessimistic Order and Payment row locks, provider attachment/status write, commit | The Payment wait holds the replay effect and Order lock. Rollback removes both the barrier and mutations. |
 | Unsupported or non-deserializable | replay insert followed by commit, with no financial row lock | Only uniqueness resolution can wait. A thrown failure rolls the insert back. |
 | Duplicate | replay insert waits if the first delivery is unresolved, then returns zero after its commit | No later domain lock is acquired. A first-delivery rollback lets this transaction become the processing owner. |
 
@@ -219,9 +222,9 @@ accompanying test, design record, latency evidence, or API contract that establi
 requirement. It was therefore dead, misleading configuration and has been removed.
 
 In the resolved Hibernate/PostgreSQL stack, a positive millisecond lock hint is carried in Hibernate's lock options,
-but PostgreSQL's dialect renders an ordinary `FOR UPDATE` for a positive value. It neither executes
-`SET LOCAL lock_timeout` nor creates a client timer, and it is distinct from `jakarta.persistence.query.timeout` and
-JDBC `Statement.setQueryTimeout`. The value therefore did **not** enforce a three-second PostgreSQL lock wait. Special
+but the current PostgreSQL dialect renders the ordinary write lock (`FOR NO KEY UPDATE`) for a positive timeout.
+The dialect uses the same blocking clause as it does without a timeout. The retired hint never enforced the
+three-second wait. JDBC `Statement.setQueryTimeout` and `jakarta.persistence.query.timeout` govern separate mechanisms. Special
 Hibernate lock modes such as no-wait and skip-locked can change SQL rendering, but that does not make an arbitrary
 positive JPA duration enforceable on this dialect. The repository retains the pessimistic lock that serializes the
 discount usage check/update, while the runtime deployment owns the generic lock-wait duration. When configured for the
