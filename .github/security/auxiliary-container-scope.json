@@ -373,7 +373,7 @@
     "scripts/trivy_candidate_evidence.py": "9074b42faab1cb0677c4fcf45e05c848cc37ba9e014f7e71d011be6b6953f3fd",
     "scripts/trivy_source_resources.py": "1fb631401fe1866c453f12920dde56466c9fe0f35c6c59fab26ec08bd16a96eb",
     "scripts/validate-auxiliary-containers.py": "1e4f446f9fbcb7a505ab48adbbb619318c94af3f70d552c5ae8b7411ca0dc0ee",
-    "scripts/validate-github-actions-policy.py": "03f0f96786c8092cd37bbe68849f46c4e4cfb20d3906c4bb51b92cfbadc270bb",
+    "scripts/validate-github-actions-policy.py": "c9d9c730db5d9f0c818eb0fd2927de09f8c104c843174f5af954cd4c6e590456",
     "scripts/validate-master-protection.py": "bdd19fbb99488144ca37eed66765abb32d82f7e4169060dea7807c281bf35bda",
     "scripts/verify-runtime-append-only-integrity.sh": "2d8c3322c817a9d8d86eb37b0fad53b9b32d83b9bd53a4b9de8ec0f6b76a1447",
     "scripts/verify-trivy-candidate-compatibility.py": "f7b852d16fee7fbc26d6dbf0cb4740529b72d784826768310dc878190304117a",

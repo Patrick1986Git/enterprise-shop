@@ -95,16 +95,31 @@ From the repository root, run the offline check with Python 3 and Git. Add new d
 python3 scripts/validate-documentation.py
 ```
 
-The CI `build` job runs the same read-only check. It requires a direct link from [the index](./README.md) to each other tracked `.md` file under `docs/`. It checks links in those documents and tracked top-level Markdown. Use ordinary inline links for concrete runbook references to scripts, test files, configuration, and the [Flyway migration directory](../src/main/resources/db/migration/).
+The required CI `build` job runs the same read-only check. The workflow policy requires that step to run unconditionally. The validator requires a direct link from [the index](./README.md) to each other tracked `.md` file under `docs/`. It checks links in those documents and tracked top-level Markdown. Use ordinary inline links for concrete runbook references to scripts, test files, configuration, and the [Flyway migration directory](../src/main/resources/db/migration/).
 
 The check supports single-line inline links to tracked files and directories, including repository-root paths, percent escapes, angle-bracket destinations, and Markdown punctuation escapes. For Markdown fragments, it checks GitHub-style slugs for ATX headings (`#` through `######`), including duplicate suffixes. It skips fenced and indented code blocks, single-line code spans, HTML comments, and external URLs. Reference-style or multiline links, custom HTML anchors, complex heading markup, non-Markdown fragments, shell commands, and bare prose references require review.
 
-The [technology pins table](./architecture/overview.md#technology-pins) is the validator's only managed text. It reads the declared Spring Boot parent and `java.version` from [the POM](../pom.xml), the Maven distribution from [Wrapper properties](../.mvn/wrapper/maven-wrapper.properties), the literal final PostgreSQL `FROM` reference from [its Dockerfile](../docker/postgres/Dockerfile), and the distinct compiler versions from the reviewed [Ryuk receipt](../.github/security/ryuk/candidate.json) and [gosu receipt](../.github/security/gosu/candidate.json). The [application Dockerfile](../Dockerfile), [Compose file](../docker-compose.yml), and related workflows own build, runtime, and service configuration.
+The [technology pins table](./architecture/overview.md#technology-pins) is the validator's only managed text. It reads the declared Spring Boot parent and `java.version` from [the POM](../pom.xml), the Maven distribution from [Wrapper properties](../.mvn/wrapper/maven-wrapper.properties), the literal final PostgreSQL `FROM` reference from [its Dockerfile](../docker/postgres/Dockerfile), and the distinct compiler versions from the reviewed [Ryuk receipt](../.github/security/ryuk/candidate.json) and [gosu receipt](../.github/security/gosu/candidate.json). Link to these pins or the owning [Dockerfile](../Dockerfile), [Compose file](../docker-compose.yml), or workflow when a reader needs the current setting.
 
-When a dependency or toolchain update changes one of these inputs, update the authoritative source first. Refresh the table explicitly, review the diff, and rerun the check. The refresh changes only the text between the table markers.
+When an upgrade changes one of these facts, the check identifies the expected value and source for each differing row. Update the source first, refresh explicitly, review the table diff, and rerun the check. Refresh writes only between the table markers.
 
 ```bash
 python3 scripts/validate-documentation.py --write
 ```
 
-Use the [Maven dependency snapshot](./testing/maven-dependency-snapshots.md) for resolved project dependencies, [build-tool evidence](./operations/container-security.md#maven-build-tool-advisory-boundary) for plugin realms and compiler processors, and final-image evidence for packaged components. Review Hibernate runtime and annotation processor claims against their respective evidence. Review operational instructions and affected prose when these facts change. Historical qualification and advisory records are manually owned and subject to the same link checks.
+Use the [Maven dependency snapshot](./testing/maven-dependency-snapshots.md) for resolved project versions and scopes, including Hibernate ORM and application Jackson. Use [build-tool evidence](./operations/container-security.md#maven-build-tool-advisory-boundary) for plugin realms, compiler processor paths, and Maven distribution libraries. Use the actual executable archive or final-image evidence to establish what shipped. Security qualifications depend on their reviewed receipts and evidence.
+
+### Dependency impact review
+
+For a Dependabot or toolchain update, use the PR base commit for `base_sha` and check out its candidate as `HEAD`. The report compares those committed trees. The offline consistency check uses working-tree files.
+
+```bash
+python3 scripts/validate-documentation.py --impact "$base_sha"
+python3 scripts/validate-documentation.py --impact "$base_sha" --snapshots "$base_snapshot" "$head_snapshot"
+```
+
+The first command compares the six source facts and explicitly reports that resolved evidence is unavailable. For the second, pass directories with complete [Maven snapshot bundles](./testing/maven-dependency-snapshots.md#collection-and-reconciliation). The report reconciles their Maven inputs and normalized graphs, checks receipt digests, and binds each checkout SHA and POM digest to the corresponding Git commit. Obtain hosted bundles from the matching workflow run and attempt. The local receipt checks establish internal consistency and commit binding. GitHub run and artifact metadata establish hosted origin.
+
+The report names changed values or selected Maven coordinates and scopes, then lists the maintained pages that may need review. Use the owning source and tests to recheck default behavior, configuration semantics, and operational or compatibility guidance. Update prose and audit versions only when that review supports a change. The advisory report permits a dependency update with no documentation edits when the guidance still applies.
+
+Impact coverage is limited to the six facts and selected coordinates in [the validator](../scripts/validate-documentation.py). Use the existing build-tool and packaging evidence for changes in those areas. Historical qualification and advisory records remain manually owned because their versions record what was tested at the time. The ordinary link checks still apply to those records.

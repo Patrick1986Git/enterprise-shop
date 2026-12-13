@@ -461,6 +461,7 @@ Manual documentation under `docs/` should be limited to durable project knowledg
 - Keep documentation aligned with actual code behavior.
 - Do not introduce placeholder documentation or speculative notes.
 - If updating behavior that is already documented, keep the docs consistent without duplicating generated API contracts manually.
+- For a dependency or toolchain upgrade, follow the [documentation consistency and impact review](docs/documentation-policy.md#documentation-consistency). Refresh stale technology pins explicitly and review affected behavioral guidance against the owning evidence. Preserve the versions recorded in historical qualifications.
 
 ---
 

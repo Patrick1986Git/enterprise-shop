@@ -71,8 +71,7 @@ access, deliberate future version adoption, fixed HTTPS request hosts/scope and
 response-byte/subject integrity with network mocked:
 `python -m unittest scripts.tests.test_auxiliary_compressed_go`.
 
-- Java 21.
-- Maven Wrapper is present and should be used for repeatable local/CI commands.
+- Follow the [Java build version and Maven Wrapper distribution](../architecture/overview.md#technology-pins) for repeatable local and CI commands.
 - CI and Java/Kotlin CodeQL use `SPRING_PROFILES_ACTIVE=test` and the Maven `clean verify` lifecycle.
 - Before local `clean verify`, follow [reviewed Ryuk preparation](../operations/local-development.md#maven-and-testcontainers-verification). `./mvnw test` can run without candidate preparation. CI and Java/Kotlin CodeQL rebuild and analyze the [reviewed Ryuk candidate](../../.github/security/ryuk/candidate.json) using its pinned toolchain. Offline regressions preserve prior advisory evidence and check the current candidate policy.
 - The test stack includes JUnit Jupiter, AssertJ, Mockito, Spring MVC test support, Spring Security test support, Testcontainers PostgreSQL, Flyway test support, and ArchUnit. Persistence integration tests start isolated PostgreSQL containers independently of Compose and its role bootstrap.
@@ -174,7 +173,7 @@ Run from the repository root with Java 21. Prepare the [reviewed Ryuk candidate]
 SPRING_PROFILES_ACTIVE=test ./mvnw -B clean verify
 ```
 
-The CI `build` job checks tracked documentation and the technology table once. The existing Python policy suite discovers the [documentation validator regressions](../../scripts/tests/test_validate_documentation.py), which use temporary Git repositories. See the [documentation policy](../documentation-policy.md#documentation-consistency) for the repository check and refresh commands.
+The CI `build` job checks tracked documentation and the technology table once. The existing Python policy suite discovers the [documentation validator regressions](../../scripts/tests/test_validate_documentation.py), which use temporary Git repositories and snapshot fixtures. See the [documentation policy](../documentation-policy.md#documentation-consistency) for check, refresh, and advisory impact commands. The impact report can reuse the [separate Maven dependency snapshot workflow](./maven-dependency-snapshots.md) when both exact-commit bundles are available.
 
 ## CodeQL source analysis
 
