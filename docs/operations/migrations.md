@@ -1,6 +1,6 @@
 # Flyway migrations
 
-Migrations live under `src/main/resources/db/migration` and are applied in version order. Historical migrations are immutable for normal development work.
+Flyway runs the [tracked SQL migrations](../../src/main/resources/db/migration/) in version order. That directory is the authoritative file inventory. Historical migrations are immutable for normal development work.
 
 ## Current migration sequence
 
@@ -44,7 +44,7 @@ Migrations live under `src/main/resources/db/migration` and are applied in versi
 | V36 | `V36__add_notification_requeue_count_last_requeued_at_index.sql` | Adds a notification index for requeue count with last-requeued timestamp filters. |
 | V37 | `V37__add_outbox_retry_dead_letter_foundation.sql` | Adds nullable outbox retry/dead-letter foundation columns, allows the `DEAD_LETTER` status, and adds a status/next-attempt index. |
 | V38 | `V38__add_outbox_event_version.sql` | Adds positive `event_version` metadata to outbox events with a default version of `1` for existing and new rows. |
-| V39-V47 | `V39__...sql` through `V47__...sql` | Adds checkout/reservation recovery, append-only administration evidence, and Stripe conflict evidence. See the migration files for the authoritative SQL. |
+| V39–V47 | [Migration directory](../../src/main/resources/db/migration/) | Adds checkout idempotency, reservation expiration and recovery, notification claims, append-only administration history, and Stripe conflict evidence and dispositions. |
 | V48 | `V48__normalize_product_image_gallery_order.sql` | Backfills deterministic product-image positions, makes the position required, and replaces the gallery lookup index. |
 | V49 | `V49__snapshot_product_review_author_name.sql` | Adds and backfills an optional review-author snapshot used when a user is retired. |
 | V50 | `V50__add_user_credential_version.sql` | Adds a non-null credential version with a default of zero. |

@@ -5,9 +5,9 @@ defined in [Order and payment state-machine contract](./order-payment-state-mach
 
 ## Runtime stack
 
-enterprise-shop is a Java 21 modular monolith built on the current repository stack:
+Enterprise Shop is a Java 21 modular monolith. The [Maven build](../../pom.xml) owns declared versions, overrides, and build tooling. The [dependency snapshot guide](../testing/maven-dependency-snapshots.md) explains how to verify resolved project dependencies and packaged components.
 
-- Spring Boot 4.1.1
+- Spring Boot 4.2.0
 - Spring Web MVC
 - Spring Security with stateless JWT authentication
 - Spring Data JPA / Hibernate
@@ -22,7 +22,7 @@ enterprise-shop is a Java 21 modular monolith built on the current repository st
 
 The application is deployed as one Spring Boot service. Business capabilities are separated by package and layer rather than by independently deployed services. This keeps transactional boundaries local while preserving clear module ownership.
 
-`ShopApplication` enables component scanning and `@ConfigurationPropertiesScan`, which binds configuration properties such as outbox and notification delivery processing settings. Scheduling is enabled through `SchedulingConfig`; scheduled processing currently includes outbox event polling and notification delivery polling.
+`ShopApplication` enables component scanning and `@ConfigurationPropertiesScan`, which binds settings for outbox processing, notification delivery, and reservation expiration. `SchedulingConfig` enables these three pollers. The outbox and notification delivery switches and their production defaults are described in the [production configuration contract](../operations/production-configuration.md).
 
 ## Package layout
 

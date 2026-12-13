@@ -2,7 +2,7 @@
 
 ## What is ArchUnit
 
-ArchUnit is a testing library for defining and executing architectural rules directly against Java code. The rules run as standard JUnit 5 tests.
+ArchUnit is a testing library for defining and executing architectural rules directly against Java code. The rules run through JUnit Jupiter.
 
 ## Why we use it in this project
 
@@ -38,6 +38,8 @@ This is the first lightweight quality gate for our modular monolith. The goal is
     `System.currentTimeMillis()`, or `new Date()`) or timestamp-implicit outbox and notification factories. The registry covers the
     reviewed outbox creation/processing/observation, notification delivery, reservation-deadline/expiration, and
     recovery boundaries, including notification creation, without imposing a global time API ban.
+15. Production callers outside the internal password-recovery foundation may not depend on it. The offline local
+    administrator recovery package is also isolated from application callers.
 
 ## Durable coordination time authority
 
@@ -111,11 +113,13 @@ Run only ArchUnit tests:
 ./mvnw -B -Dtest=ArchitectureRulesTest,ArchitectureRuleRegressionTest test
 ```
 
-Run the full test suite:
+Run the Surefire test suite:
 
 ```bash
 ./mvnw -B test
 ```
+
+See the [testing strategy](../testing/strategy.md#recommended-commands) for full verification with Failsafe and PostgreSQL.
 
 ## How to add new rules carefully
 

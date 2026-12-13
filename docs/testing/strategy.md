@@ -4,7 +4,7 @@ Analyzer cache isolation regressions run offline with `python -m unittest discov
 
 Auxiliary container governance runs offline with `python -m unittest discover -s scripts/tests -p 'test_auxiliary*.py'`. Dependency-free fixtures prove image census/review, digest/platform/version ownership, HIGH/CRITICAL blocking, fail-closed scanner/database/SBOM/package identity, exception/fixture isolation, scanner self-trust limits and scheduled/read-only exact-head execution. Compressed Go fixtures additionally mutate UPX test/decompression/repeat statuses, both executable hashes, architecture, exact module/compiler/source identities, tool integrity, analysis/execution separation, binary govulncheck and provenance. Candidate regressions additionally cover vulnerable/patched Go, source/binary graph mismatch, unaccepted Docker HIGH findings, rejection of all applicability decisions (including CVE/image leakage, drift and expiry), missing/failed source analysis, daemon reachability, image drift and stale databases. Run them with `python -m unittest discover -s scripts/tests -p 'test_ryuk_candidate*.py'`. The complete scripts policy suite also runs in CI.
 
-Hosted container-security additionally requires actual Hadolint, installed-gosu-version govulncheck, image resolution, raw Trivy evidence, CycloneDX conversion, upstream scanner executable provenance and auxiliary policy decisions. Existing Maven tooling, builder, application/PostgreSQL, Java 21 clean verify, Surefire/Failsafe, compiler warnings, JaCoCo, Dependency Review, compatibility, restore and CodeQL contracts remain mandatory. CI and CodeQL build the exact unpublished Ryuk candidate before Maven. Testcontainers executes its content-addressed local reference; runtime assertions verify configuration identity, the writable Docker socket and removal of all observed resources after JVM exit. The official compressed image remains separate comparison provenance, with its UPX and exact-byte regression path preserved. Complete package readback does not authorize HIGH/CRITICAL findings. Scheduled protected-master coverage is configured and regression-checked, not claimed to have executed this draft before merge.
+Hosted container-security additionally requires actual Hadolint, installed-gosu-version govulncheck, image resolution, raw Trivy evidence, CycloneDX conversion, upstream scanner executable provenance and auxiliary policy decisions. Advisory gates enforce HIGH/CRITICAL policy independently of package readback. CI and Java/Kotlin CodeQL build the exact unpublished Ryuk candidate before Maven. Testcontainers executes its content-addressed local reference. Runtime assertions verify configuration identity and the writable Docker socket, and a post-JVM check verifies cleanup. The official compressed image remains separate comparison evidence. The [CI workflow](../../.github/workflows/ci.yml) schedules fresh supply-chain verification against protected master.
 
 ## Local/test password-recovery foundation
 
@@ -73,9 +73,9 @@ response-byte/subject integrity with network mocked:
 
 - Java 21.
 - Maven Wrapper is present and should be used for repeatable local/CI commands.
-- CI runs `./mvnw -B clean verify`.
-- Before local `clean verify`, follow [reviewed Ryuk preparation](../operations/local-development.md#maven-and-testcontainers-verification). `./mvnw test` needs no candidate preparation; CI and CodeQL build and analyze it automatically with the reviewed Go 1.26.10 compiler. Offline regressions reject the previous Go 1.26.8 and 1.26.9 candidates and retain all newly observed advisory IDs without reachability exceptions.
-- Test stack includes JUnit 5, AssertJ, Mockito, Spring MVC test support, Spring Security test support, Testcontainers PostgreSQL, Flyway test support, and ArchUnit. Persistence integration tests start dynamically managed Testcontainers PostgreSQL instances and do not depend on the Docker Compose database. They remain independent of the local Compose least-privilege runtime role bootstrap.
+- CI and Java/Kotlin CodeQL use `SPRING_PROFILES_ACTIVE=test` and the Maven `clean verify` lifecycle.
+- Before local `clean verify`, follow [reviewed Ryuk preparation](../operations/local-development.md#maven-and-testcontainers-verification). `./mvnw test` can run without candidate preparation. CI and Java/Kotlin CodeQL rebuild and analyze the [reviewed Ryuk candidate](../../.github/security/ryuk/candidate.json) using its pinned toolchain. Offline regressions preserve prior advisory evidence and check the current candidate policy.
+- The test stack includes JUnit Jupiter, AssertJ, Mockito, Spring MVC test support, Spring Security test support, Testcontainers PostgreSQL, Flyway test support, and ArchUnit. Persistence integration tests start isolated PostgreSQL containers independently of Compose and its role bootstrap.
 
 Mockito static mocking is used in service tests, including Stripe SDK entry points. The build config starts tests with Mockito as an explicit `-javaagent` to avoid JDK 21+ dynamic self-attach warnings and keep execution compatible with stricter future JDK defaults.
 
@@ -85,7 +85,7 @@ Mockito static mocking is used in service tests, including Stripe SDK entry poin
 
 ```bash
 ./mvnw -B -Dtest=RepositoryCompilerWarningPolicyRegressionTest,RepositoryCompilerWarningPolicyTest test
-./mvnw -B clean verify
+SPRING_PROFILES_ACTIVE=test ./mvnw -B clean verify
 ```
 
 The ordinary Maven compilation and its MapStruct and Hibernate processors remain unchanged. After they produce the real application, test classes, mappers, and metamodels, the policy uses the public Java compiler API for one additional source audit with `-Xlint:deprecation,unchecked`. It uses Surefire's actual resolved classpath and compiles into a temporary directory without loading or replacing the resulting classes. Processing is not repeated in this audit; the original Maven compilation continues to run both processors and display their diagnostics. This adds a compilation pass, not another application build or test-suite execution. Maven Compiler Plugin's normal logging retains source locations and human messages but discards javac diagnostic codes, so it cannot supply this structured ownership evidence without a compiler extension or fragile log parsing.
@@ -100,7 +100,7 @@ A new framework deprecation at a repository call site must be migrated to its su
 
 ## Surefire XML suite counts
 
-Surefire 3.5.6 ran all 25 tests in `CartServiceImplTest` but declared 24 in its XML suite. The JUnit Platform provider uses the enclosing class as the report source for nested tests. Surefire counts method signatures within that source, so the two nested `shouldCreateCartWhenMissing` methods shared one counter entry. The XML still contained both result elements with their respective nested classnames, and Maven's execution summary counted both tests.
+In the historical Surefire 3.5.6 qualification, Maven ran all 25 tests in `CartServiceImplTest` but the XML suite declared 24. The JUnit Platform provider uses the enclosing class as the report source for nested tests. Surefire counts method signatures within that source, so the two nested `shouldCreateCartWhenMissing` methods shared one counter entry. The XML still contained both result elements with their respective nested classnames, and Maven's execution summary counted both tests.
 
 The cart tests use operation-prefixed method names so their signatures are distinct within the suite. A focused rerun reports 25 executions, 25 declared tests and 25 testcase elements. Changing display names alone cannot resolve this collision. When investigating retained reports, compare suite attributes with the actual testcase and outcome elements and the corresponding Maven phase summary. Treat each parameterized or repeated invocation as its own testcase record.
 
@@ -115,7 +115,7 @@ JaCoCo's `prepare-agent` goal populates the existing `argLine` property. Surefir
 Run the complete suite and structural report validation locally with:
 
 ```bash
-./mvnw -B clean verify
+SPRING_PROFILES_ACTIVE=test ./mvnw -B clean verify
 python scripts/validate-jacoco-report.py \
   --github-summary /tmp/jacoco-summary.md
 ```
@@ -166,12 +166,12 @@ The repository must keep the GitHub Actions setting that permits `GITHUB_TOKEN` 
 
 ## Recommended commands
 
-Run from the repository root:
+Run from the repository root with Java 21. Prepare the [reviewed Ryuk candidate](../operations/local-development.md#maven-and-testcontainers-verification) before full verification.
 
 ```bash
 ./mvnw -B validate
 ./mvnw test
-./mvnw clean verify
+SPRING_PROFILES_ACTIVE=test ./mvnw -B clean verify
 ```
 
 ## CodeQL source analysis
@@ -186,7 +186,7 @@ CodeQL examines source-level data flow and code patterns. Maven tests verify app
 
 ```bash
 ./mvnw -B validate
-./mvnw -B clean verify
+SPRING_PROFILES_ACTIVE=test ./mvnw -B clean verify
 ```
 
 The official CodeQL database extraction, query execution, GitHub code-scanning history, pull-request annotations, and SARIF upload require the GitHub-hosted workflow and cannot be reproduced fully by these Maven commands alone.

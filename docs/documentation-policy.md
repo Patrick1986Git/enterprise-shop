@@ -1,6 +1,6 @@
 # Documentation policy
 
-This policy defines how project documentation is maintained and how API documentation is expected to evolve. It is the repository rule set for contributors and Codex sessions until a later task explicitly changes it.
+This policy defines how project documentation is maintained. It is the repository rule set for contributors and Codex sessions until a later task explicitly changes it.
 
 ## Current policy
 
@@ -30,7 +30,7 @@ Generated artifacts are build outputs for now and must not be committed unless a
 - `target/generated-docs`
 - other generated static API documentation outputs
 
-The repository may expose generated documentation at runtime through SpringDoc/Swagger UI, and future automation may publish generated outputs as CI artifacts. Those generated files remain non-source artifacts under the current policy.
+SpringDoc exposes generated documentation locally, and the production profile disables both runtime OpenAPI and Swagger UI. `OpenApiDocsSmokeTest` generates and checks the contracts and public site in the Maven test lifecycle. CI uploads the generated outputs as build artifacts. See the [API documentation overview](./api/overview.md) for generation, compatibility checks, artifact retention, and publication.
 
 ### Public Pages and complete CI artifact boundary
 
@@ -83,13 +83,6 @@ For future tasks that add or modify API behavior, Codex should:
 4. Update manual docs only when the change affects architecture, module responsibilities, operations, setup, migrations, testing strategy, security model explanations, or recorded design decisions.
 5. Leave generated OpenAPI/static documentation artifacts uncommitted unless the task explicitly changes the repository policy.
 
-## Future direction
+## Manual documentation review
 
-The intended documentation automation direction is:
-
-- generate OpenAPI documentation from application code and tests
-- make generated documentation available as build or CI artifacts
-- validate documentation completeness in CI
-- optionally publish generated documentation through GitHub Pages or another static documentation site
-
-These items describe planned direction only. This policy document does not implement OpenAPI generation changes, new annotations, CI publishing, documentation tests, or static site publication.
+Use the [documentation index](./README.md) to locate maintained guidance. Review Markdown links, source references, and current-state claims when the relevant implementation or workflow changes. CI's OpenAPI generation and compatibility checks cover generated contracts. Review of the manual documentation inventory and navigation remains a contributor responsibility.

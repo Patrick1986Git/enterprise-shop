@@ -146,7 +146,7 @@ The pinned OCI index includes an unsigned SLSA v0.2 BuildKit statement, layer `s
 
 ### Reviewed unpublished Ryuk rebuild
 
-The [candidate receipt](../../.github/security/ryuk/candidate.json) and [production patch](../../.github/security/ryuk/moby-client.patch) select the exact official 0.14.0 commit and SHA-256-verified codeload archive. No post-release upstream commits are included. Current main at `84f4ff002cee21da147748b986d393f2e5d79345` still uses legacy Docker `v28.5.2+incompatible`; its merged Go change `cefd12788475f37b4dcfc0866708a224a29fabe5` independently supports the maintained Go 1.26 build line. Taking main wholesale would also include unrelated workflow, test-dependency and lint changes. The rebuild keeps release application logic and uses a focused dependency/API migration instead. The production patch changes only interfaces, client calls and dependency files. Repository PostgreSQL/Testcontainers integration tests validate candidate execution and cleanup.
+The [candidate receipt](../../.github/security/ryuk/candidate.json) and [production patch](../../.github/security/ryuk/moby-client.patch) select the exact official 0.14.0 commit and SHA-256-verified codeload archive. The upstream main snapshot evaluated at `84f4ff002cee21da147748b986d393f2e5d79345` used legacy Docker `v28.5.2+incompatible`. Its merged Go change `cefd12788475f37b4dcfc0866708a224a29fabe5` supported the Go 1.26 build line. The selected rebuild keeps release application logic and applies a focused dependency/API migration to interfaces, client calls, and dependency files. Repository PostgreSQL/Testcontainers integration tests validate candidate execution and cleanup.
 
 Candidate validation selects upstream `Test_loadConfig` and all fourteen mocked `Test_newReaper_Run` scenarios into an isolated test overlay, adapting only Moby API types, result wrappers and negotiated Ping expectations. This covers session-label filters, all four resource list/remove paths, changed-resource waiting, not-found handling and list/remove failures. Four focused contract cases additionally check negotiated Ping failure, filter order/deduplication, cleanup sequencing/options and transient removal retry. Tests use the same immutable Go builder, reviewed release go.sum checksums and readonly module resolution, with no external network or Docker socket during execution. Test source hashes, exact passed test names and JSON output/status are required evidence. Test-only module additions do not change production source, embedded dependencies or image bytes.
 
@@ -173,8 +173,8 @@ rebuild uses the reviewed Go 1.27.5 Alpine 3.25 image and its independently
 verified official SDK with the same Ryuk release and Moby module locks.
 
 Gosu construction, gosu analysis and the official compressed Ryuk comparison
-use the governed Go 1.26.12 Alpine 3.25 image. The
-historical Go 1.26.11 Docker 29 run produced four matching binaries and four zero-finding
+use the governed Go 1.26.12 Alpine 3.25 image recorded in the [gosu candidate receipt](../../.github/security/gosu/candidate.json).
+The historical Go 1.26.11 Docker 29 run produced four matching binaries and four zero-finding
 advisory streams at `2026-11-24T15:56:00Z`. The Ryuk and BuildKit phases passed.
 The run failed overall on the earlier Trivy readonly lock. The retained Ryuk
 streams replay with the original acquisition receipts. Every reviewed HEAD
@@ -485,7 +485,10 @@ The workflow event matrix is intentionally narrow:
 | Pull request | Yes | Yes | Yes | No |
 | Push to `master` | Yes | Yes | Yes | Yes, after `build` |
 | Weekly schedule | Yes | No | Yes | No |
-| Manual `workflow_dispatch` | Yes | No | Yes | No |
+| Manual `workflow_dispatch` | Yes | Yes | Yes | No |
+
+`dependency-review` and `restore-pr-scope` run on pull requests. The restore job follows the scope decision on pull
+requests and runs on protected-master pushes, the weekly schedule, and manual dispatch. [CI workflow](../../.github/workflows/ci.yml)
 
 The scheduled run starts every Monday at `04:23 UTC` (`23 4 * * 1`). Maintainers can also select **CI** under the repository's **Actions** tab and use **Run workflow**; the scheduled container job explicitly checks out `master`; manual dispatch retains its selected workflow ref. These runs rebuild all three CI-local images with `--pull` and never publish them. Recurring scans matter because vulnerability intelligence and upstream base images change without a repository commit: a new policy-violating HIGH or CRITICAL finding is therefore detected by the next run.
 
