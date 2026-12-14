@@ -32,14 +32,21 @@ public class StripeNetworkProperties {
         return maxNetworkRetries;
     }
 
-    private int positiveMillis(Duration value, String name) {
-        if (value == null || value.isZero() || value.isNegative()) {
-            throw new IllegalStateException("stripe.network." + name + " must be positive");
+    private static int positiveMillis(Duration value, String name) {
+        String message = "stripe.network." + name + " must convert to a millisecond value between 1 and "
+                + Integer.MAX_VALUE;
+        if (value == null) {
+            throw new IllegalStateException(message);
         }
+        long milliseconds;
         try {
-            return Math.toIntExact(value.toMillis());
-        } catch (ArithmeticException ex) {
-            throw new IllegalStateException("stripe.network." + name + " must fit in milliseconds", ex);
+            milliseconds = value.toMillis();
+        } catch (ArithmeticException exception) {
+            throw new IllegalStateException(message, exception);
         }
+        if (milliseconds < 1 || milliseconds > Integer.MAX_VALUE) {
+            throw new IllegalStateException(message);
+        }
+        return (int) milliseconds;
     }
 }
