@@ -33,16 +33,24 @@ public class NotificationSmtpProperties {
         this.from = from;
     }
 
-    public void setConnectionTimeout(Duration value) { connectionTimeout = validJavaMailTimeout(value, "connectionTimeout"); }
-    public void setReadTimeout(Duration value) { readTimeout = validJavaMailTimeout(value, "readTimeout"); }
-    public void setWriteTimeout(Duration value) { writeTimeout = validJavaMailTimeout(value, "writeTimeout"); }
+    public void setConnectionTimeout(Duration value) { connectionTimeout = validJavaMailTimeout(value, "connection-timeout"); }
+    public void setReadTimeout(Duration value) { readTimeout = validJavaMailTimeout(value, "read-timeout"); }
+    public void setWriteTimeout(Duration value) { writeTimeout = validJavaMailTimeout(value, "write-timeout"); }
 
-    private Duration validJavaMailTimeout(Duration value, String name) {
-        if (value == null || value.isZero() || value.isNegative()) {
-            throw new IllegalArgumentException(name + " must be positive");
+    private static Duration validJavaMailTimeout(Duration value, String name) {
+        String message = "app.notification.smtp." + name + " must convert to a millisecond value between 1 and "
+                + Integer.MAX_VALUE;
+        if (value == null) {
+            throw new IllegalArgumentException(message);
         }
-        if (value.toMillis() > Integer.MAX_VALUE) {
-            throw new IllegalArgumentException(name + " must not exceed " + Integer.MAX_VALUE + " milliseconds");
+        long milliseconds;
+        try {
+            milliseconds = value.toMillis();
+        } catch (ArithmeticException exception) {
+            throw new IllegalArgumentException(message, exception);
+        }
+        if (milliseconds < 1 || milliseconds > Integer.MAX_VALUE) {
+            throw new IllegalArgumentException(message);
         }
         return value;
     }
