@@ -8,10 +8,12 @@ import java.io.PrintWriter;
 import java.io.StringWriter;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.mail.autoconfigure.MailSenderAutoConfiguration;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
-import org.springframework.boot.mail.autoconfigure.MailSenderAutoConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
@@ -38,7 +40,7 @@ class NotificationDeliveryConfigurationTest {
     @Test
     void configuration_shouldRegisterNoopSenderWhenSmtpDisabled() {
         contextRunner
-                .withPropertyValues("app.notification.smtp.enabled=false")
+                .withPropertyValues("app.notification.smtp.enabled=false", "app.notification.delivery.claim-duration=1ms")
                 .run(context -> {
                     assertThat(context).hasSingleBean(NotificationSender.class);
                     assertThat(context).hasSingleBean(NoopNotificationSender.class);
@@ -125,25 +127,30 @@ class NotificationDeliveryConfigurationTest {
                 .withPropertyValues(
                         "app.notification.smtp.enabled=true",
                         "spring.mail.host=unresolvable.invalid",
-                        "app.notification.smtp.connection-timeout=PT5S",
-                        "app.notification.smtp.read-timeout=PT6S",
-                        "app.notification.smtp.write-timeout=PT7S")
+                        "app.notification.smtp.connection-timeout=1ms",
+                        "app.notification.smtp.read-timeout=1500us",
+                        "app.notification.smtp.write-timeout=PT2147483.647999999S",
+                        "app.notification.delivery.claim-duration=2147483648ms")
                 .run(context -> {
                     JavaMailSenderImpl mailSender = context.getBean(JavaMailSenderImpl.class);
-                    assertThat(mailSender.getSession().getProperty("mail.smtp.connectiontimeout")).isEqualTo("5000");
-                    assertThat(mailSender.getSession().getProperty("mail.smtp.timeout")).isEqualTo("6000");
-                    assertThat(mailSender.getSession().getProperty("mail.smtp.writetimeout")).isEqualTo("7000");
+                    assertThat(mailSender.getSession().getProperty("mail.smtp.connectiontimeout")).isEqualTo("1");
+                    assertThat(mailSender.getSession().getProperty("mail.smtp.timeout")).isEqualTo("1");
+                    assertThat(mailSender.getSession().getProperty("mail.smtp.writetimeout"))
+                            .isEqualTo(Integer.toString(Integer.MAX_VALUE));
                 });
     }
 
-    @Test
-    void configuration_shouldFailWhenTimeoutIsNotShorterThanClaimLease() {
+    @ParameterizedTest
+    @ValueSource(strings = {"connection-timeout", "read-timeout", "write-timeout"})
+    void configuration_shouldFailWhenTimeoutEqualsClaimLeaseBeforeConversion(String timeout) {
         contextRunner
                 .withPropertyValues(
                         "app.notification.smtp.enabled=true",
                         "spring.mail.host=unresolvable.invalid",
-                        "app.notification.smtp.read-timeout=PT5M")
-                .run(context -> assertThat(context).hasFailed());
+                        "app.notification.delivery.claim-duration=PT30.0005S",
+                        "app.notification.smtp." + timeout + "=PT30.0005S")
+                .run(context -> assertThat(context.getStartupFailure())
+                        .hasStackTraceContaining("must be shorter than notification claimDuration"));
     }
 
     @Test

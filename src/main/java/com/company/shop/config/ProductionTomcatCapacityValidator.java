@@ -2,14 +2,17 @@ package com.company.shop.config;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.convert.DurationStyle;
+import org.springframework.boot.tomcat.servlet.TomcatServletWebServerFactory;
+import org.springframework.boot.web.server.WebServerFactoryCustomizer;
 import org.springframework.context.annotation.Profile;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
-
-import jakarta.annotation.PostConstruct;
 
 @Component
 @Profile("prod")
-public class ProductionTomcatCapacityValidator {
+@Order(Ordered.HIGHEST_PRECEDENCE)
+public class ProductionTomcatCapacityValidator implements WebServerFactoryCustomizer<TomcatServletWebServerFactory> {
 
     private final int maximumThreads;
     private final int maximumConnections;
@@ -27,14 +30,27 @@ public class ProductionTomcatCapacityValidator {
         this.connectionTimeout = connectionTimeout;
     }
 
-    @PostConstruct
+    @Override
+    public void customize(TomcatServletWebServerFactory factory) {
+        // Validate before Spring Boot narrows the timeout to a connector int.
+        validate();
+    }
+
     void validate() {
         requirePositive(maximumThreads, "server.tomcat.threads.max");
         requirePositive(maximumConnections, "server.tomcat.max-connections");
         requirePositive(acceptCount, "server.tomcat.accept-count");
-        var parsedConnectionTimeout = DurationStyle.detectAndParse(connectionTimeout);
-        if (parsedConnectionTimeout.isZero() || parsedConnectionTimeout.isNegative()) {
-            throw new IllegalStateException("server.tomcat.connection-timeout must be positive");
+
+        String message = "server.tomcat.connection-timeout must convert to a millisecond value between 1 and "
+                + Integer.MAX_VALUE;
+        long milliseconds;
+        try {
+            milliseconds = DurationStyle.detectAndParse(connectionTimeout).toMillis();
+        } catch (IllegalArgumentException | ArithmeticException exception) {
+            throw new IllegalStateException(message, exception);
+        }
+        if (milliseconds < 1 || milliseconds > Integer.MAX_VALUE) {
+            throw new IllegalStateException(message);
         }
     }
 
