@@ -9,6 +9,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.autoconfigure.context.PropertyPlaceholderAutoConfiguration;
+import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.boot.tomcat.TomcatWebServer;
 import org.springframework.boot.tomcat.autoconfigure.servlet.TomcatServletWebServerAutoConfiguration;
@@ -19,21 +21,23 @@ class ProductionTomcatCapacityValidatorTest {
 
     private final WebApplicationContextRunner contextRunner = new WebApplicationContextRunner(
             AnnotationConfigServletWebServerApplicationContext::new)
-            .withConfiguration(AutoConfigurations.of(TomcatServletWebServerAutoConfiguration.class))
+            .withInitializer(new ConfigDataApplicationContextInitializer())
+            .withConfiguration(AutoConfigurations.of(PropertyPlaceholderAutoConfiguration.class,
+                    TomcatServletWebServerAutoConfiguration.class))
             .withUserConfiguration(ProductionTomcatCapacityValidator.class)
             .withPropertyValues(
                     "spring.profiles.active=prod",
                     "server.address=127.0.0.1",
                     "server.port=0",
-                    "server.tomcat.threads.max=32",
-                    "server.tomcat.max-connections=128",
-                    "server.tomcat.accept-count=16",
-                    "server.tomcat.connection-timeout=5s");
+                    "SERVER_TOMCAT_THREADS_MAX=32",
+                    "SERVER_TOMCAT_MAX_CONNECTIONS=128",
+                    "SERVER_TOMCAT_ACCEPT_COUNT=16",
+                    "SERVER_TOMCAT_CONNECTION_TIMEOUT=5s");
 
     @ParameterizedTest
     @CsvSource({"5s, 5000", "1, 1", "1500us, 1", "2147483647ms, 2147483647", "PT2147483.647999999S, 2147483647"})
     void prodContext_shouldApplyValidTimeoutToTomcatConnector(String configured, int expectedMillis) {
-        contextRunner.withPropertyValues("server.tomcat.connection-timeout=" + configured).run(context -> {
+        contextRunner.withPropertyValues("SERVER_TOMCAT_CONNECTION_TIMEOUT=" + configured).run(context -> {
             assertThat(context).hasSingleBean(ProductionTomcatCapacityValidator.class);
             var applicationContext = (ServletWebServerApplicationContext) context.getSourceApplicationContext();
             var webServer = (TomcatWebServer) applicationContext.getWebServer();
@@ -46,7 +50,7 @@ class ProductionTomcatCapacityValidatorTest {
 
     @Test
     void prodContext_shouldFailWhenMaximumThreadsIsNotPositive() {
-        contextRunner.withPropertyValues("server.tomcat.threads.max=0")
+        contextRunner.withPropertyValues("SERVER_TOMCAT_THREADS_MAX=0")
                 .run(context -> assertThat(context.getStartupFailure())
                         .hasRootCauseMessage("server.tomcat.threads.max must be positive"));
     }
@@ -72,7 +76,7 @@ class ProductionTomcatCapacityValidatorTest {
     @ParameterizedTest
     @ValueSource(strings = {"0s", "-1ms", "999us", "2147483648ms", "4294967297ms", "PT9223372036854776S"})
     void prodContext_shouldRejectUnsupportedEffectiveTimeout(String configured) {
-        contextRunner.withPropertyValues("server.tomcat.connection-timeout=" + configured)
+        contextRunner.withPropertyValues("SERVER_TOMCAT_CONNECTION_TIMEOUT=" + configured)
                 .run(context -> assertThat(context.getStartupFailure())
                         .hasStackTraceContaining("java.lang.IllegalStateException: server.tomcat.connection-timeout "
                                 + "must convert to a millisecond value between 1 and " + Integer.MAX_VALUE));
