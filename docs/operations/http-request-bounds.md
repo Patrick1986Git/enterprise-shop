@@ -2,7 +2,7 @@
 
 ## Audited stack and ownership
 
-This audit applies to Java 21, Spring Boot 4.2.0, Spring MVC 7.1.0, Jackson 3.1.9, and embedded Tomcat 11.0.25 with the NIO HTTP/1.1 connector.
+This audit used Java 21, Spring Boot 4.2.0, Spring MVC 7.1.0, application Jackson 3.1.9, and embedded Tomcat 11.0.25 with the NIO HTTP/1.1 connector.
 
 - **Outcome B (deployment-owned)** applies to a generic raw request-body ceiling. Neither the application nor Stripe provides evidence for one repository-wide byte value, and Tomcat has no connector attribute that limits every JSON or raw body. Every production edge must reject bodies above a reviewed deployment limit before forwarding them. Select the value from measured traffic, client compatibility, replica memory, and edge behavior; this repository deliberately does not invent it.
 - **Outcome C (finite framework defaults)** applies to headers, header count, cookies, parameters, form bodies, multipart metadata, and abandoned-body swallowing. The exact defaults are recorded below. There is no current evidence for replacing them.
@@ -51,7 +51,7 @@ The following limits apply with the repository's Spring Boot and embedded Tomcat
 
 ## Slow clients and execution timing
 
-Tomcat defaults `disableUploadTimeout` to `true`, which Spring Boot 4.2.0 leaves in effect. The configured production `server.tomcat.connection-timeout` therefore covers request-line and body socket reads. The separate default 300-second `connectionUploadTimeout` would apply only with `disableUploadTimeout=false`.
+Tomcat defaults `disableUploadTimeout` to `true`, which Spring Boot leaves in effect in the audited stack. The configured production `server.tomcat.connection-timeout` therefore covers request-line and body socket reads. The separate default 300-second `connectionUploadTimeout` would apply only with `disableUploadTimeout=false`.
 
 This is a socket-read inactivity timeout, not a total upload deadline: a sender delivering data before each read times out can retain an admitted connection and, during MVC conversion, a worker for longer. The edge must own an absolute upload duration or minimum-rate policy if needed. After conversion, this timeout does not bound controller, BCrypt, DB, or provider work.
 

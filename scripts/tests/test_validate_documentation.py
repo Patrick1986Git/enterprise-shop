@@ -3,12 +3,17 @@ import importlib.util
 import io
 import json
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "validate-documentation.py"
+sys.path.insert(0, str(SCRIPT.parent))
+import maven_dependency_snapshot as SNAPSHOT
+
+
 SPEC = importlib.util.spec_from_file_location("validate_documentation", SCRIPT)
 VALIDATOR = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(VALIDATOR)
@@ -90,6 +95,47 @@ class DocumentationPolicyTest(unittest.TestCase):
     def workspace(self):
         return {path: ((self.root / path).read_bytes(), (self.root / path).stat().st_mtime_ns)
                 for path in self.git("ls-files", "-z").decode().split("\0") if path}
+
+    def commit(self, message):
+        self.git("add", "--all")
+        self.git("-c", "user.name=Documentation Test", "-c", "user.email=docs@example.invalid",
+                 "commit", "-qm", message)
+        return self.git("rev-parse", "HEAD").decode().strip()
+
+    def snapshot(self, sha, dependencies, *, manifest_digest=None):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        destination = Path(directory.name)
+        tree = ["com.company:enterprise-shop:jar:1.0-SNAPSHOT"]
+        listing = ["The following files have been resolved:"]
+        nodes = []
+        for index, (coordinate, (version, scope)) in enumerate(dependencies.items(), 1):
+            group, artifact = coordinate.split(":")
+            record = f"{coordinate}:jar:{version}:{scope}"
+            tree.append(("\\- " if index == len(dependencies) else "+- ") + record)
+            listing.append(f"   {record}")
+            nodes.append({"groupId": group, "artifactId": artifact, "type": "jar", "version": version,
+                          "scope": scope, "classifier": "", "optional": "false"})
+        files = {
+            SNAPSHOT.TREE: ("\n".join(tree) + "\n").encode(),
+            SNAPSHOT.LIST: ("\n".join(listing) + "\n").encode(),
+            SNAPSHOT.STRUCTURED_TREE: SNAPSHOT.json_bytes({
+                "groupId": "com.company", "artifactId": "enterprise-shop", "version": "1.0-SNAPSHOT",
+                "type": "jar", "scope": "", "classifier": "", "optional": "false", "children": nodes,
+            }),
+        }
+        source = {
+            "repository": SNAPSHOT.REPOSITORY, "repository_id": SNAPSHOT.REPOSITORY_ID,
+            "head_repository_id": SNAPSHOT.REPOSITORY_ID, "sha": sha, "ref": "refs/heads/test",
+            "event": "local", "run_id": None, "run_attempt": None, "workflow_ref": None, "workflow_sha": None,
+        }
+        scanned = "2026-12-13T00:00:00Z"
+        files[SNAPSHOT.SNAPSHOT] = SNAPSHOT.json_bytes(SNAPSHOT.render_snapshot(files, source, scanned))
+        digest = manifest_digest or SNAPSHOT.digest(self.git("show", f"{sha}:pom.xml"))
+        files[SNAPSHOT.PROVENANCE] = SNAPSHOT.json_bytes(SNAPSHOT.bundle_receipt(files, source, digest, scanned))
+        for name, contents in files.items():
+            (destination / name).write_bytes(contents)
+        return destination
 
     def test_valid_repository_and_historical_versions_pass_read_only(self):
         before = self.workspace()
@@ -182,6 +228,7 @@ class DocumentationPolicyTest(unittest.TestCase):
         self.put(VALIDATOR.OVERVIEW, manual_overview.replace("\n", "\r\n"))
         before = self.workspace()
         self.assert_rejects("managed technology table is stale")
+        self.assert_rejects("expected Spring Boot parent = 4.2.2 from pom.xml")
         self.assertEqual(before, self.workspace())
         self.assert_passes("--write")
         after = self.workspace()
@@ -244,6 +291,107 @@ class DocumentationPolicyTest(unittest.TestCase):
         self.assert_rejects(f"{VALIDATOR.WRAPPER}: expected a tracked file")
         self.put(VALIDATOR.WRAPPER, WRAPPER)
         self.assert_passes()
+
+    def test_declared_impact_is_advisory_and_compares_commits(self):
+        base = self.commit("Baseline")
+        self.put(VALIDATOR.POM, POM.replace("4.2.1", "4.2.2"))
+        self.put(VALIDATOR.GOSU, '{"builder": {"go_version": "go1.26.13"}}')
+        head = self.commit("Update source pins")
+        self.put(VALIDATOR.POM, POM.replace("4.2.1", "9.0.0"))
+        before = self.workspace()
+        args = ("--impact", base)
+        code, report = self.invoke(*args)
+        self.assertEqual(0, code, report)
+        self.assertEqual((code, report), self.invoke(*args))
+        self.assertIn(f"{base}..{head}", report)
+        self.assertIn("Spring Boot parent (pom.xml): 4.2.1 -> 4.2.2", report)
+        self.assertIn("Reviewed gosu compiler (.github/security/gosu/candidate.json): Go 1.26.12 -> Go 1.26.13", report)
+        self.assertIn("docs/operations/http-request-bounds.md: Spring Boot parent", report)
+        self.assertIn("docs/operations/local-development.md: Reviewed gosu compiler", report)
+        self.assertIn("Resolved project dependencies were not assessed", report)
+        self.assertNotIn("9.0.0", report)
+        self.assertNotIn("stripe-network-boundary.md", report)
+        self.assertEqual(before, self.workspace())
+
+    def test_resolved_runtime_change_uses_only_bound_project_evidence(self):
+        pom = POM.replace("<java.version>", "<hibernate.version>7.4.15.Final</hibernate.version>\n    <java.version>")
+        self.put(VALIDATOR.POM, pom)
+        base = self.commit("Baseline")
+        self.put(VALIDATOR.POM, pom.replace("7.4.15.Final", "7.4.16.Final").replace("7.4.18.Final", "7.4.19.Final"))
+        head = self.commit("Update the runtime and processor declarations")
+        dependencies = {
+            "org.hibernate.orm:hibernate-core": ("7.4.15.Final", "compile"),
+            "org.hibernate.orm:hibernate-processor": ("7.4.18.Final", "provided"),
+            "tools.jackson.core:jackson-core": ("3.1.9", "compile"),
+        }
+        base_bundle = self.snapshot(base, dependencies)
+        head_bundle = self.snapshot(head, dependencies | {
+            "org.hibernate.orm:hibernate-core": ("7.4.16.Final", "compile"),
+            "org.hibernate.orm:hibernate-processor": ("7.4.19.Final", "provided"),
+        })
+        before = self.workspace()
+        evidence = {path: (path.read_bytes(), path.stat().st_mtime_ns)
+                    for directory in (base_bundle, head_bundle) for path in directory.iterdir()}
+        args = ("--impact", base, "--snapshots", str(base_bundle), str(head_bundle))
+        code, report = self.invoke(*args)
+        self.assertEqual(0, code, report)
+        self.assertEqual((code, report), self.invoke(*args))
+        self.assertIn("org.hibernate.orm:hibernate-core: 7.4.15.Final (compile) -> 7.4.16.Final (compile)", report)
+        self.assertIn("docs/operations/database.md: org.hibernate.orm:hibernate-core", report)
+        self.assertNotIn("hibernate-processor", report)
+        self.assertNotIn("http-request-bounds.md", report)
+        self.assertEqual(before, self.workspace())
+        self.assertEqual(evidence, {path: (path.read_bytes(), path.stat().st_mtime_ns) for path in evidence})
+
+    def test_plugin_processor_and_unassociated_changes_do_not_imply_documentation_impact(self):
+        plugin = """<build><plugins><plugin>
+    <artifactId>spring-boot-maven-plugin</artifactId>
+    <dependencies><dependency>
+      <groupId>tools.jackson.core</groupId><artifactId>jackson-core</artifactId><version>3.3.0</version>
+    </dependency></dependencies>
+  </plugin></plugins></build>"""
+        pom = POM.replace("</project>", plugin + "\n</project>")
+        self.put(VALIDATOR.POM, pom)
+        base = self.commit("Baseline")
+        self.put(VALIDATOR.POM, pom.replace("3.3.0", "3.3.1").replace("7.4.18.Final", "7.4.19.Final"))
+        head = self.commit("Change compiler and plugin dependencies")
+        dependencies = {
+            "tools.jackson.core:jackson-core": ("3.1.9", "compile"),
+            "org.hibernate.orm:hibernate-processor": ("7.4.18.Final", "provided"),
+            "sample:unassociated": ("1.0", "test"),
+        }
+        base_bundle = self.snapshot(base, dependencies)
+        head_bundle = self.snapshot(head, dependencies | {
+            "org.hibernate.orm:hibernate-processor": ("7.4.19.Final", "provided"),
+            "sample:unassociated": ("1.1", "test"),
+        })
+        code, report = self.invoke("--impact", base, "--snapshots", str(base_bundle), str(head_bundle))
+        self.assertEqual(0, code, report)
+        self.assertIn("Changed resolved project dependencies (selected coordinates):\n- None.", report)
+        self.assertIn("None identified from the compared facts.", report)
+        self.assertNotIn("jackson-core", report)
+        self.assert_passes()
+
+    def test_impact_rejects_missing_malformed_ambiguous_or_misbound_snapshots(self):
+        base = self.commit("Baseline")
+        self.put(RUNBOOK, "# Revised runbook\n")
+        head = self.commit("Clarify a runbook")
+        dependencies = {"com.stripe:stripe-java": ("33.4.2", "compile")}
+        base_bundle = self.snapshot(base, dependencies)
+        head_bundle = self.snapshot(head, dependencies)
+        args = ("--impact", base, "--snapshots", str(base_bundle))
+        self.assert_rejects("expected a locally available Git commit", "--impact", "missing-ref")
+        self.assert_rejects("does not match", *args, str(base_bundle))
+        mismatched = self.snapshot(head, dependencies, manifest_digest="0" * 64)
+        self.assert_rejects("snapshot POM digest does not match", *args, str(mismatched))
+        receipt = head_bundle / SNAPSHOT.PROVENANCE
+        original = receipt.read_bytes()
+        receipt.write_bytes(b"{")
+        self.assert_rejects("cannot use Maven snapshot evidence", *args, str(head_bundle))
+        receipt.write_bytes(original.replace(b"{", b'{"version": 2,', 1))
+        self.assert_rejects("Duplicate JSON field", *args, str(head_bundle))
+        receipt.unlink()
+        self.assert_rejects("provenance.json", *args, str(head_bundle))
 
 
 if __name__ == "__main__":

@@ -2,7 +2,7 @@
 
 ## Audited SDK behavior
 
-The repository pins Stripe Java `33.4.2`. Its legacy static configuration defaults to a 30-second connect timeout, an 80-second read timeout, and two network retries. A newly built `StripeClient` has the same timeout defaults and starts with zero retries. The default transport opens an `HttpURLConnection` for each request. The JVM can reuse underlying connections through keep-alive.
+The network defaults below were reviewed against Stripe Java `33.4.2`. The [POM](../../pom.xml) owns the current declaration. The audited legacy static configuration defaults to a 30-second connect timeout, an 80-second read timeout, and two network retries. A newly built `StripeClient` has the same timeout defaults and starts with zero retries. The default transport opens an `HttpURLConnection` for each request. The JVM can reuse underlying connections through keep-alive.
 
 The SDK retry wrapper is operation-agnostic, so its configured retry count applies equally to PaymentIntent create, retrieve, and cancel. It retries connection failures whose cause is `ConnectException` or `SocketTimeoutException`, responses explicitly marked `Stripe-Should-Retry: true`, HTTP 409, and HTTP 5xx; `Stripe-Should-Retry: false` takes precedence. Backoff is exponential with jitter, with a 500 ms minimum and 5 second maximum. Each retry sends the same constructed request, including its idempotency header.
 

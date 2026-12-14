@@ -101,7 +101,7 @@ API-scoped CSRF decision and the review required before introducing automaticall
 
 ## Maven and Testcontainers verification
 
-Use a Java 21 JDK and the checked-in Maven Wrapper. Unit tests do not need the Ryuk build or Go analysis tooling:
+Use the [pinned Java build version](../architecture/overview.md#technology-pins) and the checked-in Maven Wrapper. Unit tests can run before Ryuk preparation:
 
 ```bash
 ./mvnw test
@@ -115,7 +115,7 @@ SPRING_PROFILES_ACTIVE=test ./mvnw -B clean verify
 python3 scripts/check-ryuk-cleanup.py
 ```
 
-Preparation verifies the pinned upstream archive and patch, immutable Go 1.27.5 Alpine 3.25 builder, repeated executable bytes, module checksums, selected upstream cleanup tests, and exact scratch image contents against the [reviewed Ryuk receipt](../../.github/security/ryuk/candidate.json). Testcontainers uses the resulting runner-local image by its reviewed reference. `--no-analysis` prepares it for local execution without compiling govulncheck or contacting the advisory database. Hosted CI and CodeQL build the candidate with the mandatory source and binary analysis.
+Preparation verifies the pinned upstream archive and patch, immutable Go builder, repeated executable bytes, module checksums, selected upstream cleanup tests, and exact scratch image contents against the [reviewed Ryuk receipt](../../.github/security/ryuk/candidate.json). Testcontainers uses the resulting runner-local image by its reviewed reference. `--no-analysis` prepares it for local execution without compiling govulncheck or contacting the advisory database. Hosted CI and CodeQL build the candidate with the mandatory source and binary analysis.
 
 The Go 1.26.10 repair for [GO-2026-6809 / CVE-2026-111943](https://pkg.go.dev/vuln/GO-2026-6809) is historical. Use the current receipt after a compiler change and choose a new preparation directory. See the [Ryuk qualification history](container-security.md#reviewed-unpublished-ryuk-rebuild) for the later compiler changes and the separate gosu and Trivy boundaries.
 

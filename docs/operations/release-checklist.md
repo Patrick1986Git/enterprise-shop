@@ -10,7 +10,7 @@ Use this lightweight checklist before merging larger changes into `master`.
 
 ## 2) Toolchain
 
-- [ ] Use a Java 21 JDK and the checksum-verified Maven Wrapper (`./mvnw`).
+- [ ] Use the [pinned Java build version](../architecture/overview.md#technology-pins) and the checksum-verified Maven Wrapper (`./mvnw`).
 - [ ] Prepare Docker and the [reviewed local Ryuk candidate](./local-development.md#maven-and-testcontainers-verification) for PostgreSQL integration tests.
 
 ## 3) Mandatory verification
@@ -56,6 +56,7 @@ Mark this section N/A when persistence is not touched.
 Follow the [documentation policy](../documentation-policy.md#documentation-consistency) to check navigation, links, and the managed technology table.
 
 - [ ] Update affected architecture and operational guidance. Refresh the technology table if its authoritative inputs changed and review the resulting diff.
+- [ ] For dependency or toolchain changes, use the [advisory impact report](../documentation-policy.md#dependency-impact-review) and verify affected behavioral audits against their owning sources and tests.
 - [ ] If API behavior changed, verify contracts against generated OpenAPI and their code-level sources.
 
 ## 7) Observability sanity check

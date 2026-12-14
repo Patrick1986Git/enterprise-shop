@@ -59,6 +59,7 @@ TRIVY_PRODUCER_JOB = re.compile(
 )
 JAVA21_SETUP = "actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880"
 FULL_POLICY_SUITE = "python -m unittest discover -s scripts/tests -p 'test_*.py'"
+DOCUMENTATION_CHECK = {"name": "Validate documentation consistency", "run": "python scripts/validate-documentation.py"}
 JAVA21_CHECKS = (
     "set -euo pipefail",
     'test "$(command -v java)" -ef "$JAVA_HOME/bin/java"',
@@ -538,6 +539,15 @@ def validate_workflows(workflows_dir, require_codeql=False):
                     not in build.group("body")):
                 violations.append(
                     f"{path}: required build job must validate the live protected-master policy"
+                )
+            documentation_steps = [
+                fields for fields, _ in workflow_steps(build["body"] if build else "")
+                if fields.get("name") == DOCUMENTATION_CHECK["name"]
+                or "scripts/validate-documentation.py" in (fields.get("run") or "")
+            ]
+            if documentation_steps != [DOCUMENTATION_CHECK]:
+                violations.append(
+                    f"{path}: required build job must run exactly one unconditional read-only documentation check"
                 )
             for job_id, job, suite_name in (
                 ("build", build, "Test CI policy tooling"),

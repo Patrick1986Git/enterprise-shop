@@ -5,7 +5,7 @@
 | Setting | Default |
 | --- | --- |
 | Container service | `postgres` |
-| PostgreSQL version | `18` |
+| PostgreSQL base image | [Technology pins](../architecture/overview.md#technology-pins) |
 | Database | `enterprise_shop_dev` |
 | Host binding | `127.0.0.1:${POSTGRES_HOST_PORT:-5433}:5432` |
 | Admin user | `${POSTGRES_USER:-postgres}` |
@@ -33,6 +33,10 @@ The `dev` profile keeps Hibernate in `ddl-auto: validate`. Schema changes must c
 
 ## Production connection capacity
 
+The pool and timeout audits used Spring Boot 4.2.0, Hibernate ORM 7.4.15.Final, PostgreSQL JDBC 42.7.12,
+HikariCP 7.1.0, and PostgreSQL 18. Use the [Maven snapshot guide](../testing/maven-dependency-snapshots.md)
+to verify current resolved project versions.
+
 Production Hikari capacity is a deployment-owned contract. Every replica has one application Hikari pool, and production
 must supply `DATABASE_MAXIMUM_POOL_SIZE`, `DATABASE_MINIMUM_IDLE`, and
 `DATABASE_CONNECTION_TIMEOUT_MILLISECONDS`. The repository deliberately provides no production numeric fallback.
@@ -53,7 +57,7 @@ or proxy allowance, concurrency and transaction-duration evidence, rollout polic
 repository owns none of those numbers.
 
 `DATABASE_MINIMUM_IDLE` is also per replica. A warm floor therefore consumes idle server connections as replicas and
-rollout overlap increase. HikariCP 7.1.0 uses `minimumIdle = maximumPoolSize` when minimum idle is omitted, producing a
+rollout overlap increase. HikariCP uses `minimumIdle = maximumPoolSize` when minimum idle is omitted, producing a
 fixed-size pool, so production requires an explicit choice rather than accidentally inheriting that behavior. Zero is
 valid when the deployment chooses elastic creation; a positive warm floor requires deployment evidence.
 
@@ -64,8 +68,8 @@ request, worker, and shutdown budgets. It is not a transaction timeout and must 
 or notification/reservation claim leases: those bound different operations and a complete workflow may acquire more
 than one connection in separate transactions.
 
-HikariCP 7.1.0 continues to own the unconfigured lifecycle defaults: 5-second validation timeout, 10-minute idle
-timeout, 30-minute maximum lifetime, 2-minute keepalive, and 1-millisecond initialization-failure timeout. The
+The HikariCP lifecycle defaults are a 5-second validation timeout, a 10-minute idle timeout, a 30-minute maximum
+lifetime, a 2-minute keepalive, and a 1-millisecond initialization-failure timeout. The
 deployment must override relevant standard `spring.datasource.hikari.*` properties when a PostgreSQL service, network,
 or proxy imposes a shorter connection lifetime or different keepalive policy. In particular, introducing PgBouncer,
 RDS Proxy, or another intermediary requires a compatibility review; the repository assumes none of them and does not
@@ -82,8 +86,7 @@ service and separate PostgreSQL and one-shot role-bootstrap services; it does no
 
 ## SQL, lock-wait, and transaction boundedness
 
-The resolved runtime stack is Spring Boot 4.2.0, Hibernate ORM 7.4.15.Final, PostgreSQL JDBC 42.7.12, HikariCP 7.1.0,
-Java 21, and the repository's `postgres:18-alpine` server image. The following timeout layers are independent:
+The audit treats each timeout layer independently.
 
 | Layer | Current repository contract | What it does not bound |
 | --- | --- | --- |

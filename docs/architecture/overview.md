@@ -19,7 +19,7 @@ Enterprise Shop is a modular monolith built with Spring Boot. The [dependency sn
 
 ### Technology pins
 
-See the [documentation policy](../documentation-policy.md#documentation-consistency) for source ownership and refresh instructions.
+These six values come from repository declarations and reviewed receipts. Use the [documentation policy](../documentation-policy.md#documentation-consistency) for refresh instructions and [dependency impact review](../documentation-policy.md#dependency-impact-review) for upgrades that may affect the surrounding guidance.
 
 <!-- BEGIN MANAGED TECHNOLOGY PINS -->
 

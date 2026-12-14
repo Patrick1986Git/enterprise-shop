@@ -2,11 +2,11 @@
 
 ## Runtime model and audited defaults
 
-The resolved runtime is Java 21, Spring Boot 4.2.0, Spring MVC, and embedded Tomcat 11.0.25 using its NIO HTTP/1.1 connector. Controllers return ordinary values or `ResponseEntity` values. Production code has no MVC `Callable`, `DeferredResult`, `WebAsyncTask`, `SseEmitter`, `StreamingResponseBody`, `@Async`, virtual-thread setting, servlet executor, or HTTP `Executor`/`TaskExecutor` override. Each admitted request therefore occupies a Tomcat worker while controller, security, database, BCrypt, and provider work executes. Scheduled workers have their separate Spring scheduler and are not an HTTP offload path.
+The connector-default audit used Spring Boot 4.2.0 and embedded Tomcat 11.0.25 with its NIO HTTP/1.1 connector. Controllers return ordinary values or `ResponseEntity` values. Production code has no MVC `Callable`, `DeferredResult`, `WebAsyncTask`, `SseEmitter`, `StreamingResponseBody`, `@Async`, virtual-thread setting, servlet executor, or HTTP `Executor`/`TaskExecutor` override. Each admitted request therefore occupies a Tomcat worker while controller, security, database, BCrypt, and provider work executes. Scheduled workers have their separate Spring scheduler and are not an HTTP offload path.
 
 Before the production profile overrides below, the effective Spring Boot/Tomcat policy is:
 
-| Control | Tomcat 11.0.25 default | Spring Boot 4.2.0 default applied to embedded Tomcat | Repository production policy |
+| Control | Tomcat default | Spring Boot default applied to embedded Tomcat | Repository production policy |
 | --- | --- | --- | --- |
 | Worker maximum | 200 | 200 (`server.tomcat.threads.max`) | Mandatory `SERVER_TOMCAT_THREADS_MAX` |
 | Minimum spare workers | 10 | 10 (`server.tomcat.threads.min-spare`) | Inherited; this is an eager/spare floor, not an admission ceiling |

@@ -500,6 +500,8 @@ class GitHubActionsPolicyTest(unittest.TestCase):
             "      - name: Validate live protected-master policy\n"
             "        run: python scripts/validate-master-protection.py --repository \"${{ github.repository }}\"\n"
             f"{build_java}"
+            "      - name: Validate documentation consistency\n"
+            "        run: python scripts/validate-documentation.py\n"
             "      - name: Upload static API docs site\n"
             "        id: api-docs-site\n"
             "        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9\n"
@@ -794,6 +796,24 @@ class GitHubActionsPolicyTest(unittest.TestCase):
         )
         violations = self.validate(workflow, "ci.yml")
         self.assertTrue(any("live protected-master policy" in violation for violation in violations))
+
+    def test_build_requires_one_unconditional_read_only_documentation_check(self):
+        workflow = PagesWorkflowPolicyTest.WORKFLOW.read_text()
+        name = "      - name: Validate documentation consistency\n"
+        command = "        run: python scripts/validate-documentation.py\n"
+        step = name + command
+        self.assertIn(step, workflow)
+        self.assertEqual([], self.validate(workflow, "ci.yml"))
+        for label, replacement in (
+            ("missing", ""),
+            ("duplicate", step * 2),
+            ("condition", name + "        if: false\n" + command),
+            ("allowed failure", name + "        continue-on-error: true\n" + command),
+            ("write", step.replace("validate-documentation.py", "validate-documentation.py --write")),
+        ):
+            with self.subTest(label=label):
+                violations = self.validate(workflow.replace(step, replacement), "ci.yml")
+                self.assertTrue(any("unconditional read-only documentation check" in error for error in violations))
 
     def test_dependency_review_requires_exact_release_identity(self):
         expression = "${{ github.event_name == 'schedule' && 'master' || github.event_name == 'pull_request' && github.sha || github.ref }}"

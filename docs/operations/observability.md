@@ -95,9 +95,9 @@ The application also relies on Spring Boot's standard HTTP/JVM/process/data-sour
 contributors. Their names and labels are framework-owned rather than repository-defined; deployments should pin and
 review the framework version before treating those as a durable external contract.
 
-Spring Boot 4.2.0 automatically binds the single HikariCP 7.1.0 application datasource to Micrometer. Hikari publishes
-the following meters with its low-cardinality `pool` tag; Spring Boot additionally publishes the first four capacity
-gauges under `jdbc.connections.*` with datasource `name`:
+The datasource meter binding was reviewed with Spring Boot 4.2.0 and HikariCP 7.1.0. Spring Boot automatically binds the single
+application datasource to Micrometer. Hikari publishes the meters below with its low-cardinality `pool` tag. Spring Boot
+also publishes the first four capacity gauges under `jdbc.connections.*` with datasource `name`.
 
 | Hikari meter | Type | Operational meaning |
 | --- | --- | --- |

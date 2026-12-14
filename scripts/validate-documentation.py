@@ -31,6 +31,49 @@ GOSU = PurePosixPath(".github/security/gosu/candidate.json")
 MAVEN_NAMESPACE = {"": "http://maven.apache.org/POM/4.0.0"}
 VERSION = r"[0-9]+\.[0-9]+\.[0-9]+"
 
+DATABASE = "docs/operations/database.md"
+HTTP = ("docs/operations/http-capacity.md", "docs/operations/http-request-bounds.md")
+LIFECYCLE = "docs/operations/application-lifecycle.md"
+OBSERVABILITY = "docs/operations/observability.md"
+LOCAL_DEVELOPMENT = "docs/operations/local-development.md"
+CONTAINER_SECURITY = "docs/operations/container-security.md"
+TESTING = "docs/testing/strategy.md"
+SPRING_BOOT_GUIDANCE = (LIFECYCLE, *HTTP, DATABASE, OBSERVABILITY, "docs/operations/production-configuration.md")
+FACT_REVIEW = {
+    "Spring Boot parent": SPRING_BOOT_GUIDANCE,
+    "Java build version": (LOCAL_DEVELOPMENT, TESTING, "docs/operations/http-request-bounds.md"),
+    "Maven Wrapper distribution": (LOCAL_DEVELOPMENT, TESTING, CONTAINER_SECURITY),
+    "PostgreSQL runtime base image reference": (DATABASE, LOCAL_DEVELOPMENT, "docs/operations/migrations.md"),
+    "Reviewed Ryuk compiler": (LOCAL_DEVELOPMENT, CONTAINER_SECURITY, TESTING),
+    "Reviewed gosu compiler": (LOCAL_DEVELOPMENT, CONTAINER_SECURITY),
+}
+# These coordinates are matched only against the resolved project manifest.
+DEPENDENCY_REVIEW = {
+    "org.springframework.boot:spring-boot": SPRING_BOOT_GUIDANCE,
+    "org.springframework:spring-context": (LIFECYCLE,),
+    "org.springframework:spring-tx": (DATABASE,),
+    "org.springframework:spring-web": HTTP,
+    "org.springframework:spring-webmvc": HTTP,
+    "org.springframework.security:spring-security-web": ("docs/architecture/security-architecture.md",),
+    "org.hibernate.orm:hibernate-core": (DATABASE,),
+    "com.zaxxer:HikariCP": (DATABASE, OBSERVABILITY),
+    "org.postgresql:postgresql": (DATABASE,),
+    "org.apache.tomcat.embed:tomcat-embed-core": (*HTTP, LIFECYCLE),
+    "tools.jackson.core:jackson-core": HTTP,
+    "tools.jackson.core:jackson-databind": HTTP,
+    "io.micrometer:micrometer-core": (OBSERVABILITY,),
+    "io.micrometer:micrometer-registry-prometheus": (OBSERVABILITY,),
+    "org.springframework.boot:spring-boot-actuator": (OBSERVABILITY,),
+    "org.springframework.boot:spring-boot-actuator-autoconfigure": (OBSERVABILITY,),
+    "org.flywaydb:flyway-core": (DATABASE, "docs/operations/migrations.md"),
+    "org.flywaydb:flyway-database-postgresql": (DATABASE, "docs/operations/migrations.md"),
+    "org.springdoc:springdoc-openapi-starter-webmvc-ui": ("docs/api/overview.md",),
+    "com.stripe:stripe-java": ("docs/architecture/stripe-network-boundary.md",),
+    "org.testcontainers:testcontainers": (TESTING, LOCAL_DEVELOPMENT),
+    "org.testcontainers:testcontainers-postgresql": (TESTING, LOCAL_DEVELOPMENT),
+    "org.junit.jupiter:junit-jupiter-engine": (TESTING,),
+}
+
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 HEADING = re.compile(r"^ {0,3}#{1,6}[ \t]+(.*)$")
 COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.DOTALL)
@@ -217,27 +260,28 @@ def compiler_version(contents, source, fields, prefix):
     return literal(value, prefix + VERSION, source, ".".join(fields)).removeprefix(prefix)
 
 
-def stack_table(root, files):
-    spring, java = pom_versions(read_tracked(root, files, POM))
-    maven = maven_version(read_tracked(root, files, WRAPPER))
-    postgres = postgres_base(read_tracked(root, files, POSTGRES))
-    ryuk = compiler_version(read_tracked(root, files, RYUK), RYUK, ("go_version",), "")
-    gosu = compiler_version(read_tracked(root, files, GOSU), GOSU, ("builder", "go_version"), "go")
-    rows = (
-        ("Spring Boot parent", spring, POM),
-        ("Java build version", java, POM),
-        ("Maven Wrapper distribution", maven, WRAPPER),
-        ("PostgreSQL runtime base image reference", postgres, POSTGRES),
-        ("Reviewed Ryuk compiler", f"Go {ryuk}", RYUK),
-        ("Reviewed gosu compiler", f"Go {gosu}", GOSU),
-    )
-    return ["", "| Fact | Value | Source |", "| --- | --- | --- |", *(
-        f"| {label} | `{value}` | [`{source.name}`]({posixpath.relpath(source, OVERVIEW.parent)}) |"
-        for label, value, source in rows
-    ), ""]
+def technology_facts(read):
+    spring, java = pom_versions(read(POM))
+    ryuk = compiler_version(read(RYUK), RYUK, ("go_version",), "")
+    gosu = compiler_version(read(GOSU), GOSU, ("builder", "go_version"), "go")
+    return {
+        "Spring Boot parent": (spring, POM),
+        "Java build version": (java, POM),
+        "Maven Wrapper distribution": (maven_version(read(WRAPPER)), WRAPPER),
+        "PostgreSQL runtime base image reference": (postgres_base(read(POSTGRES)), POSTGRES),
+        "Reviewed Ryuk compiler": (f"Go {ryuk}", RYUK),
+        "Reviewed gosu compiler": (f"Go {gosu}", GOSU),
+    }
 
 
-def updated_overview(contents, table):
+def stack_rows(facts):
+    return {
+        label: f"| {label} | `{value}` | [`{source.name}`]({posixpath.relpath(source, OVERVIEW.parent)}) |"
+        for label, (value, source) in facts.items()
+    }
+
+
+def updated_overview(contents, rows):
     lines = contents.splitlines(keepends=True)
     markers = tuple(prose_lines(contents))
     start = exactly_one([n for n, line in enumerate(markers) if line == BEGIN], OVERVIEW, BEGIN)
@@ -245,7 +289,9 @@ def updated_overview(contents, table):
     if start >= end:
         raise ValueError(f"{OVERVIEW}: managed section markers are out of order")
     newline = "\r\n" if lines[start].endswith("\r\n") else "\n"
-    return "".join(lines[:start + 1] + [line + newline for line in table] + lines[end:])
+    table = ("", "| Fact | Value | Source |", "| --- | --- | --- |", *rows.values(), "")
+    updated = "".join(lines[:start + 1] + [line + newline for line in table] + lines[end:])
+    return updated, set(contents.splitlines()[start + 1:end])
 
 
 def write_overview(path, original, updated):
@@ -264,17 +310,115 @@ def write_overview(path, original, updated):
             temporary.unlink(missing_ok=True)
 
 
+def commit_sha(root, revision):
+    try:
+        return subprocess.check_output(
+            ["git", "--no-replace-objects", "rev-parse", "--verify", "--end-of-options", f"{revision}^{{commit}}"],
+            cwd=root, stderr=subprocess.PIPE,
+        ).decode("ascii").strip()
+    except subprocess.CalledProcessError as error:
+        raise ValueError(f"{revision!r}: expected a locally available Git commit") from error
+
+
+def commit_blob(root, sha, path):
+    try:
+        return subprocess.check_output(
+            ["git", "--no-replace-objects", "cat-file", "blob", f"{sha}:{path}"], cwd=root, stderr=subprocess.PIPE,
+        )
+    except subprocess.CalledProcessError as error:
+        raise ValueError(f"{sha}:{path}: expected a Git blob") from error
+
+
+def snapshot_dependencies(root, sha, directory):
+    import maven_dependency_snapshot as snapshot
+
+    try:
+        files = {name: snapshot.read_evidence(directory / name)
+                 for name in (*snapshot.EVIDENCE_FILES, snapshot.PROVENANCE)}
+        receipt = snapshot.validate_bundle(files)
+        if receipt["source"]["sha"] != sha:
+            raise ValueError(f"snapshot checkout {receipt['source']['sha']} does not match {sha}")
+        if receipt["manifest_sha256"] != snapshot.digest(commit_blob(root, sha, POM)):
+            raise ValueError(f"snapshot POM digest does not match {sha}:{POM}")
+        graph = snapshot.read_json(files[snapshot.SNAPSHOT])["manifests"][snapshot.MANIFEST]["resolved"]
+    except (OSError, ValueError, RecursionError) as error:
+        raise ValueError(f"{directory}: cannot use Maven snapshot evidence ({error})") from error
+    dependencies = {}
+    for package_url, node in graph.items():
+        name, version = package_url.removeprefix("pkg:maven/").split("@")
+        dependencies[name.replace("/", ":")] = f"{version} ({node['metadata']['maven_scope']})"
+    return dependencies
+
+
+def report_impact(root, base_ref, directories):
+    base, head = (commit_sha(root, revision) for revision in (base_ref, "HEAD"))
+
+    def facts_at(sha):
+        return technology_facts(lambda path: commit_blob(root, sha, path).decode("utf-8"))
+
+    before, after = facts_at(base), facts_at(head)
+    declared = [(label, source, before[label][0], value) for label, (value, source) in after.items()
+                if value != before[label][0]]
+    resolved = []
+    if directories:
+        base_graph, head_graph = (snapshot_dependencies(root, sha, directory)
+                                  for sha, directory in zip((base, head), directories))
+        for name in sorted(DEPENDENCY_REVIEW):
+            old, new = base_graph.get(name, "absent"), head_graph.get(name, "absent")
+            if old != new:
+                resolved.append((name, old, new))
+
+    print(f"Documentation impact for {base}..{head}")
+    print("Changed repository facts:")
+    for label, source, old, new in declared:
+        print(f"- {label} ({source}): {old} -> {new}")
+    if not declared:
+        print("- None.")
+    if directories:
+        print("Changed resolved project dependencies (selected coordinates):")
+        for name, old, new in resolved:
+            print(f"- {name}: {old} -> {new}")
+        if not resolved:
+            print("- None.")
+    else:
+        print("Resolved project dependencies were not assessed. Supply --snapshots BASE_DIR HEAD_DIR.")
+
+    reviews = {}
+    for label, _, _, _ in declared:
+        for document in FACT_REVIEW[label]:
+            reviews.setdefault(document, []).append(label)
+    for name, _, _ in resolved:
+        for document in DEPENDENCY_REVIEW[name]:
+            reviews.setdefault(document, []).append(name)
+    print("Potential documentation impact (manual review):")
+    for document, reasons in sorted(reviews.items()):
+        print(f"- {document}: {', '.join(reasons)}")
+    if not reviews:
+        print("- None identified from the compared facts.")
+
+
 def main(argv=None, root=ROOT):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--write", action="store_true", help="Refresh only the managed technology table")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--write", action="store_true", help="Refresh only the managed technology table")
+    mode.add_argument("--impact", metavar="BASE", help="Report review candidates between BASE and HEAD")
+    parser.add_argument("--snapshots", nargs=2, metavar=("BASE_DIR", "HEAD_DIR"), type=Path,
+                        help="Use two existing Maven snapshot bundles with --impact")
     args = parser.parse_args(argv)
+    if args.snapshots is not None and args.impact is None:
+        parser.error("--snapshots requires --impact")
     try:
+        if args.impact is not None:
+            report_impact(root, args.impact, args.snapshots)
+            return 0
         tracked = tracked_paths(root)
         files = {path for path in tracked if (root / path).is_file() and (root / path).resolve().is_relative_to(root)}
         documents = {path for path in tracked if path.suffix == ".md"
                      and (path.parent == PurePosixPath(".") or path.is_relative_to("docs"))}
         contents = read_tracked(root, files, OVERVIEW)
-        updated = updated_overview(contents, stack_table(root, files))
+        facts = technology_facts(lambda path: read_tracked(root, files, path))
+        rows = stack_rows(facts)
+        updated, existing_rows = updated_overview(contents, rows)
         if args.write:
             if updated != contents:
                 write_overview(root / OVERVIEW, contents, updated)
@@ -286,7 +430,13 @@ def main(argv=None, root=ROOT):
         if contents != updated:
             errors.append(f"{OVERVIEW}: managed technology table is stale. "
                           "Run python3 scripts/validate-documentation.py --write")
+            for label, (value, source) in facts.items():
+                if rows[label] not in existing_rows:
+                    errors.append(f"{OVERVIEW}: expected {label} = {value} from {source}")
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        if args.impact is not None:
+            print(f"Documentation impact unavailable: {error}", file=sys.stderr)
+            return 1
         errors = [str(error)]
     if errors:
         print("Documentation consistency violations:", file=sys.stderr)
@@ -298,4 +448,5 @@ def main(argv=None, root=ROOT):
 
 
 if __name__ == "__main__":
+    sys.dont_write_bytecode = True  # Keep the optional local snapshot import read-only.
     raise SystemExit(main())
