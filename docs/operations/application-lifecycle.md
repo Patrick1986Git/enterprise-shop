@@ -14,10 +14,11 @@ The shutdown behavior below was reviewed with Spring Boot 4.2.0, which defaults 
 The timeout applies to each phase. SMTP connect, read, and write timeouts default to 30 seconds each and are configurable.
 When SMTP is enabled, each configured timeout must be shorter than the notification claim. Stripe connect timeout, read
 timeout, and automatic retry count are mandatory deployment-owned settings applied by one repository-owned `StripeClient`.
-Choose them from measured latency and the deployment's HTTP, shutdown, and unconditional-kill budgets. Retries repeat
-transport waits and add SDK backoff, so a call can outlive a Spring phase. If an HTTP or worker operation is still
-running when the deployment forces termination, durable idempotency, transactions, claims, retries, and reconciliation
-protect recovery.
+Choose them from measured latency and the deployment's HTTP, shutdown, and unconditional-kill budgets. The timeouts
+bound connection establishment and individual read waits. A response can require multiple reads, and retries repeat
+transport waits and add SDK backoff. A call can therefore outlive a Spring phase. If an HTTP or worker operation is
+still running when the deployment forces termination, durable idempotency, transactions, claims, retries, and
+reconciliation protect recovery. See [Stripe network boundary](../architecture/stripe-network-boundary.md).
 
 The relevant shutdown phases run from highest to lowest. Web graceful shutdown runs at phase `2147482623`, web-server stop at `2147481599`, and the auto-configured scheduler and executor infrastructure at phase `1073741823`. The web graceful phase and scheduler phase can each legitimately consume the configured 30 seconds; web-server stop between them is synchronous and is not expected to add another asynchronous wait. Scheduler early shutdown begins at context close, so its work can finish while HTTP requests drain, but that overlap is not guaranteed: an in-flight task can remain when the later scheduler phase is reached and make that phase wait.
 
@@ -65,7 +66,7 @@ Notification delivery commits a tokenized `PROCESSING` claim before provider I/O
 
 ### Reservation expiration
 
-Reservation expiration commits a tokenized five-minute claim lease before Stripe work. Stripe calls occur outside the claim transaction, and terminal transitions are convergent. Its in-flight invocation receives the scheduler phase budget, independently of HTTP draining. The deployment must account conservatively for every configured attempt (connect plus read timeout) and Stripe Java's backoff when ensuring the total call policy is shorter than the claim lease and compatible with the termination allowance; the lease is not a target network timeout. If the process disappears, another replica can reclaim the work after the lease, subject to the retry delay and attempt budget. Provider idempotency and terminal-state convergence protect payment and inventory state when termination occurs between a provider response and local finalization.
+Reservation expiration commits a tokenized five-minute claim lease before Stripe work. Stripe calls occur outside the claim transaction, and terminal transitions are convergent. Its in-flight invocation receives the scheduler phase budget, independently of HTTP draining. When sizing the call policy against the lease and termination allowance, account for connection establishment, potentially multiple read waits per attempt, and Stripe Java's retry backoff. The lease governs when another replica may reclaim work, subject to the retry delay and attempt budget. Provider idempotency and terminal-state convergence protect payment and inventory state when termination occurs between a provider response and local finalization.
 
 PostgreSQL is the shared authority for reservation creation, work eligibility, leases, retries, and
 worker finalization timestamps. After the checkout idempotency lock proves that no durable order
@@ -128,5 +129,5 @@ and `FOR UPDATE SKIP LOCKED` behavior are unchanged.
   connection; it becomes DOWN when acquisition times out. Liveness deliberately remains independent, avoiding a
   restart loop against an unrepaired database policy.
 - **SMTP unavailable or disabled:** it does not affect readiness or liveness. Enabled delivery is bounded by configured JavaMail timeouts and recovers through notification retries and claims.
-- **Stripe unavailable:** it does not affect readiness or liveness; a provider health check would couple replica admission and restart behavior to an optional external dependency without improving durable recovery. Finite transport settings bound each SDK attempt. HTTP callers receive the operation result if it completes during draining; otherwise checkout idempotency and payment reconciliation make a later retry safe. Reservation work recovers through its lease and convergence rules.
+- **Stripe unavailable:** it does not affect readiness or liveness; a provider health check would couple replica admission and restart behavior to an optional external dependency without improving durable recovery. The configured timeouts bound connection establishment and individual read waits, so an SDK attempt may outlast either timeout. HTTP callers receive the operation result if it completes during draining; otherwise checkout idempotency and payment reconciliation make a later retry safe. Reservation work recovers through its lease and convergence rules.
 - **Lifecycle allowance exceeded:** the deployment may force termination. Database transactions roll back, durable pending work remains, notification and reservation claims expire, and idempotent/convergent processing recovers ambiguous provider outcomes. The per-phase timeout must not be extended to the five-minute leases merely to hide forced termination; leases are recovery bounds, not drain targets.

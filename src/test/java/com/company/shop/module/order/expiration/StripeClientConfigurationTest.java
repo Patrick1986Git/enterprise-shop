@@ -6,31 +6,73 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.time.Duration;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import com.company.shop.module.order.exception.StripeConfigurationException;
 import com.stripe.StripeClient;
+import com.stripe.net.LiveStripeResponseGetter;
 import com.stripe.service.PaymentIntentService;
 
 class StripeClientConfigurationTest {
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
             .withUserConfiguration(StripeClientConfiguration.class);
 
-    @Test
-    void configuration_shouldBindExplicitPolicyAndConstructClient() {
+    @ParameterizedTest
+    @CsvSource({
+            "PT3S, PT7S, 2, 3000, 7000",
+            "1ms, 2147483647ms, 0, 1, 2147483647",
+            "PT2147483.647999999S, PT0.001999999S, 0, 2147483647, 1"
+    })
+    void configuration_shouldApplyEffectiveNetworkPolicyToClient(String connectTimeout, String readTimeout,
+            int retries, int expectedConnectMillis, int expectedReadMillis) {
         contextRunner.withPropertyValues(
                 "stripe.api-key=sk_test_value",
-                "stripe.network.connect-timeout=PT3S",
-                "stripe.network.read-timeout=PT7S",
-                "stripe.network.max-network-retries=2")
+                "stripe.network.connect-timeout=" + connectTimeout,
+                "stripe.network.read-timeout=" + readTimeout,
+                "stripe.network.max-network-retries=" + retries)
                 .run(context -> {
                     assertThat(context).hasNotFailed();
                     assertThat(context).hasSingleBean(StripeClient.class);
                     assertThat(context).hasSingleBean(PaymentIntentService.class);
-                    var properties = context.getBean(StripeNetworkProperties.class);
-                    assertThat(properties.connectTimeoutMillis()).isEqualTo(3_000);
-                    assertThat(properties.readTimeoutMillis()).isEqualTo(7_000);
-                    assertThat(properties.maxNetworkRetries()).isEqualTo(2);
+                    var client = context.getBean(StripeClient.class);
+                    assertThat(ReflectionTestUtils.getField(client, "responseGetter"))
+                            .isInstanceOfSatisfying(LiveStripeResponseGetter.class, getter -> {
+                                var options = getter.getOptions();
+                                assertThat(options.getConnectTimeout()).isEqualTo(expectedConnectMillis);
+                                assertThat(options.getReadTimeout()).isEqualTo(expectedReadMillis);
+                                assertThat(options.getMaxNetworkRetries()).isEqualTo(retries);
+                                assertThat(options.getAuthenticator()).isNotNull();
+                            });
+                });
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "connect-timeout, PT0.000999999S",
+            "read-timeout, PT0.000999999S",
+            "connect-timeout, PT0S",
+            "read-timeout, PT0S",
+            "connect-timeout, PT-0.000999999S",
+            "read-timeout, PT-0.000999999S",
+            "connect-timeout, 2147483648ms",
+            "read-timeout, 2147483648ms",
+            "connect-timeout, PT9223372036854775807S",
+            "read-timeout, PT9223372036854775807S"
+    })
+    void configuration_shouldRejectTimeoutOutsideEffectiveRange(String property, String value) {
+        String propertyName = "stripe.network." + property;
+        contextRunner.withPropertyValues(
+                "stripe.api-key=sk_test_value",
+                "stripe.network.connect-timeout=" + (property.equals("connect-timeout") ? value : "1ms"),
+                "stripe.network.read-timeout=" + (property.equals("read-timeout") ? value : "1ms"),
+                "stripe.network.max-network-retries=0")
+                .run(context -> {
+                    assertThat(context).hasFailed();
+                    assertThat(context.getStartupFailure()).hasStackTraceContaining(propertyName
+                            + " must convert to a millisecond value between 1 and 2147483647");
                 });
     }
 
@@ -57,51 +99,12 @@ class StripeClientConfigurationTest {
     }
 
     @Test
-    void stripeClientBuilder_shouldApplyTheCompleteNetworkPolicy() {
-        var properties = properties(Duration.ofSeconds(3), Duration.ofSeconds(7), 2);
-
-        var builder = StripeClientConfiguration.stripeClientBuilder("sk_test_value", properties);
-
-        assertThat(builder.getConnectTimeout()).isEqualTo(3_000);
-        assertThat(builder.getReadTimeout()).isEqualTo(7_000);
-        assertThat(builder.getMaxNetworkRetries()).isEqualTo(2);
-        assertThat(builder.getAuthenticator()).isNotNull();
-    }
-
-    @Test
-    void connectTimeoutMillis_shouldRejectNonPositiveValue() {
-        var properties = properties(Duration.ZERO, Duration.ofSeconds(1), 0);
-
-        assertThatThrownBy(properties::connectTimeoutMillis)
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("connect-timeout must be positive");
-    }
-
-    @Test
     void connectTimeoutMillis_shouldRejectNullValue() {
         var properties = properties(null, Duration.ofSeconds(1), 0);
 
         assertThatThrownBy(properties::connectTimeoutMillis)
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("stripe.network.connect-timeout must be positive");
-    }
-
-    @Test
-    void readTimeoutMillis_shouldRejectNegativeValue() {
-        var properties = properties(Duration.ofSeconds(1), Duration.ofSeconds(-1), 0);
-
-        assertThatThrownBy(properties::readTimeoutMillis)
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("stripe.network.read-timeout must be positive");
-    }
-
-    @Test
-    void readTimeoutMillis_shouldRejectValuesOutsideSdkIntegerRange() {
-        var properties = properties(Duration.ofSeconds(1), Duration.ofDays(30), 0);
-
-        assertThatThrownBy(properties::readTimeoutMillis)
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("read-timeout must fit in milliseconds");
+                .hasMessage("stripe.network.connect-timeout must convert to a millisecond value between 1 and 2147483647");
     }
 
     @Test
