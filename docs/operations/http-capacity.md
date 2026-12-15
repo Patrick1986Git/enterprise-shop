@@ -37,7 +37,8 @@ A request may encounter these distinct layers, in order:
 5. a parsed request waits for a Tomcat worker when all `threads.max` workers are occupied;
 6. DB work may wait inside Hikari for a connection, bounded by its `connection-timeout`;
 7. SQL may wait for a PostgreSQL lock, bounded by the applicable repository/deployment database policy; and
-8. payment workflows may wait on Stripe transport attempts and retry backoff, bounded by the deployment-owned Stripe policy.
+8. payment workflows may wait for Stripe connection establishment, multiple reads, and retry backoff under the
+   deployment-owned [Stripe network policy](../architecture/stripe-network-boundary.md).
 
 These layers are not interchangeable buffers. Large stacked queues retain sockets, request state, platform memory, servlet threads, and sometimes transactions or connections; add scheduling overhead; and allow work to become stale while tail latency grows. A queue can absorb an intended short burst, so zero is not automatically correct. The deployment must instead make the aggregate waiting and execution path fit its latency and shutdown budgets and must coordinate edge shedding with the per-replica ceiling.
 
@@ -50,7 +51,7 @@ These layers are not interchangeable buffers. Large stacked queues retain socket
 | Registration | Mixed CPU/DB | BCrypt hashing precedes role lookup/write; even a duplicate can consume hashing before the uniqueness conflict. |
 | Cart mutations | DB-bound/mixed | Authenticated transactional reads and writes, with contention possible on cart/product state. |
 | Checkout | Mixed DB/provider I/O | Transactional validation/reservation and payment workflow; Stripe waits can occupy the servlet worker without implying a held DB connection throughout. |
-| Payment-intent initialization | Provider-I/O-bound/mixed | DB state/idempotency coordination plus bounded Stripe network work. |
+| Payment-intent initialization | Provider-I/O-bound/mixed | DB state/idempotency coordination plus Stripe connection and read waits and any retry backoff. |
 | Stripe webhook | DB-bound/mixed | Signature/JSON CPU work plus idempotent registration and order/payment state transitions; no separate webhook executor. |
 | Authenticated order reads | DB-bound | Authorization/current-user resolution and order queries. |
 | ADMIN queries and commands | DB-bound/mixed | Protected queries and transactional recovery/state commands; some recovery paths coordinate durable provider work. |
