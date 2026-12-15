@@ -1,8 +1,10 @@
 package com.company.shop.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import javax.sql.DataSource;
 
@@ -78,6 +80,17 @@ class ProductionHikariConfigurationValidatorTest {
                         + " must not use Hikari's JDBC login timeout sentinel (0 or 2147483647 milliseconds)"));
     }
 
+    @Test
+    void validator_shouldPreserveMinimumAcquisitionTimeoutIfHikariAcceptsASmallerValue() {
+        HikariDataSource dataSource = mock(HikariDataSource.class);
+        when(dataSource.getConnectionTimeout()).thenReturn(249L);
+
+        assertThatIllegalStateException()
+                .isThrownBy(() -> new ProductionHikariConfigurationValidator()
+                        .postProcessBeforeInitialization(dataSource, "dataSource"))
+                .withMessage(CONNECTION_TIMEOUT + " must be at least 250 milliseconds");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"2147483647500", "9223372036854775807"})
     void prodContext_shouldRejectConnectionTimeoutThatOverflowsHikariLoginTimeout(String value) {
@@ -108,14 +121,14 @@ class ProductionHikariConfigurationValidatorTest {
     @CsvSource({
             "DATABASE_MAXIMUM_POOL_SIZE=0, Unable to set value for property maximum-pool-size",
             "DATABASE_MINIMUM_IDLE=-1, Unable to set value for property minimum-idle",
-            "DATABASE_CONNECTION_TIMEOUT_MILLISECONDS=249, Unable to set value for property connection-timeout",
+            "DATABASE_CONNECTION_TIMEOUT_MILLISECONDS=249, connection-timeout",
             "DATABASE_CONNECTION_TIMEOUT_MILLISECONDS=1s, spring.datasource.hikari.connection-timeout",
             "DATABASE_CONNECTION_TIMEOUT_MILLISECONDS=9223372036854775808, spring.datasource.hikari.connection-timeout",
             "DATABASE_MAXIMUM_POOL_SIZE=, spring.datasource.hikari.maximum-pool-size",
             "DATABASE_MINIMUM_IDLE=, spring.datasource.hikari.minimum-idle",
             "DATABASE_CONNECTION_TIMEOUT_MILLISECONDS=, spring.datasource.hikari.connection-timeout"
     })
-    void prodContext_shouldReportPropertyWhenHikariBindingRejectsAnInvalidValue(String setting, String diagnostic) {
+    void prodContext_shouldReportPropertyForInvalidHikariSetting(String setting, String diagnostic) {
         contextRunner.withPropertyValues(setting)
                 .run(context -> assertThat(context.getStartupFailure()).hasStackTraceContaining(diagnostic));
     }

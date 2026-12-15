@@ -12,6 +12,7 @@ public class ProductionHikariConfigurationValidator implements BeanPostProcessor
 
     private static final String CONNECTION_TIMEOUT_PROPERTY = "spring.datasource.hikari.connection-timeout";
     private static final String SOCKET_TIMEOUT_PROPERTY = "spring.datasource.hikari.data-source-properties.socketTimeout";
+    private static final long MINIMUM_CONNECTION_TIMEOUT_MILLISECONDS = 250;
     // Hikari adds 500 ms before truncating to whole seconds and narrowing to int.
     private static final long MAXIMUM_CONNECTION_TIMEOUT_MILLISECONDS = Integer.MAX_VALUE * 1_000L + 499;
     private static final int MAXIMUM_SOCKET_TIMEOUT_SECONDS = Integer.MAX_VALUE / 1_000;
@@ -32,6 +33,11 @@ public class ProductionHikariConfigurationValidator implements BeanPostProcessor
         }
 
         long connectionTimeout = dataSource.getConnectionTimeout();
+        // Keep the production minimum even if Hikari's internal timeout floor has been lowered.
+        if (connectionTimeout < MINIMUM_CONNECTION_TIMEOUT_MILLISECONDS) {
+            throw new IllegalStateException(CONNECTION_TIMEOUT_PROPERTY + " must be at least "
+                    + MINIMUM_CONNECTION_TIMEOUT_MILLISECONDS + " milliseconds");
+        }
         if (connectionTimeout == Integer.MAX_VALUE) {
             throw new IllegalStateException(CONNECTION_TIMEOUT_PROPERTY
                     + " must not use Hikari's JDBC login timeout sentinel (0 or 2147483647 milliseconds)");
