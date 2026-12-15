@@ -386,7 +386,7 @@
     "src/test/java/com/company/shop/module/user/service/PasswordRecoveryFoundationIT.java": "6bc83a40aa0c403c82647f7c44d24ed325b682dbf2490e2ec934a50338c6c02d",
     "src/test/java/com/company/shop/persistence/migration/LegacyProductionDatabaseOwnershipUpgradeIT.java": "d70f222c4870d4f30ed4be3aedf1710ac368474e3a93c421ee2c6456ecdc0b35",
     "src/test/java/com/company/shop/persistence/migration/ProductReviewAuthorSnapshotMigrationIT.java": "e6a2d75068f678e704e29b277ab46023e0b4c39a2fc6aa9cc917d4f1d7032a81",
-    "src/test/java/com/company/shop/persistence/migration/ProductionDatabaseIdentityIT.java": "6a4a1368d0402a3e4e27657a7aea8eff4a827fee925ac01fceef744e2865bdc8",
+    "src/test/java/com/company/shop/persistence/migration/ProductionDatabaseIdentityIT.java": "f639633bd7511f5e1f430db4ec23afc5bf871737f9161ebd4def813dd52f7525",
     "src/test/java/com/company/shop/persistence/support/PostgresContainerSupport.java": "e4207244b664c2ccb6c03f8fe0fb306ba578175a0fb2c320258787aefbefd5ea",
     "src/test/java/com/company/shop/persistence/support/ReviewedRyukImagePullPolicy.java": "f4322920c1bb7da4021e9d46416edbb32c34736a7b294b73f9f45d132c35e03c",
     "src/test/java/com/company/shop/persistence/support/ReviewedRyukImagePullPolicyTest.java": "355eb3dcef586d6f26f196219074ab0cfd150adda12e12ea40dd00cd8cee7bd9",
