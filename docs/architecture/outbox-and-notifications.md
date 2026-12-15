@@ -83,8 +83,8 @@ value does not control ordering, eligibility, retry timing, authorization, or op
 - `NotificationDeliveryPoller` can periodically invoke `NotificationDeliveryProcessor` when `app.notification.delivery.enabled=true`.
 - `NotificationDeliveryProcessor` claims pending notifications in batches, calls `NotificationSender`, and finalizes a claim as `SENT` only when the configured transport returns successfully. `SENT` therefore records local transport acceptance, not human receipt. Sender failures follow the existing retry path and eventually become terminal `FAILED` after the configured attempt budget.
 - `NoopNotificationSender` is the default fallback only while processing is disabled. It performs no provider I/O and throws if invoked, so skipped delivery cannot finalize `SENT`. Startup fails closed when `app.notification.delivery.enabled=true` and no real `NotificationSender` is configured.
-- `SmtpNotificationSender` is an opt-in SMTP adapter. It is registered only when `app.notification.smtp.enabled=true`; enabling it requires a non-blank `spring.mail.host`, while all SMTP connection details continue to use Spring Boot `spring.mail.*` properties. Missing or blank host configuration fails startup without attempting provider I/O or exposing credentials.
-- SMTP connection, socket-read, and socket-write waits default to finite 30-second values. Configure them with `app.notification.smtp.connection-timeout`, `app.notification.smtp.read-timeout`, and `app.notification.smtp.write-timeout`. Production exposes the corresponding `NOTIFICATION_SMTP_*_TIMEOUT` environment variables. Each duration must convert to 1 through 2,147,483,647 whole milliseconds for Jakarta Mail's `mail.smtp.*` timeout properties. Conversion discards fractional milliseconds. When the SMTP adapter is enabled, startup also requires each configured duration to be shorter than `app.notification.delivery.claim-duration` (five minutes by default), using the durations before conversion.
+- `SmtpNotificationSender` is an opt-in adapter registered when `app.notification.smtp.enabled=true` and no custom `NotificationSender` is supplied. Startup validates the required non-blank `spring.mail.host` and a compatible `JavaMailSenderImpl` locally. The supported transports are Angus Mail's `smtp` and `smtps`. Spring Boot binds the standard mail settings, and deployment owns the connection, authentication, and TLS policy. See [production mail configuration](../operations/production-configuration.md#conditional-framework-bound-smtp-configuration).
+- Connection, socket-read, and socket-write waits default to 30 seconds each. Configure them with `app.notification.smtp.connection-timeout`, `app.notification.smtp.read-timeout`, and `app.notification.smtp.write-timeout`. Production exposes the corresponding `NOTIFICATION_SMTP_*_TIMEOUT` environment variables. Each duration must convert to 1 through 2,147,483,647 whole milliseconds. Conversion discards fractional milliseconds. The adapter applies the timeouts to the active protocol in the sender's effective Jakarta Mail session. Startup also compares each original duration with `app.notification.delivery.claim-duration` (five minutes by default) and requires each timeout to be shorter.
 - These timeouts bound individual Jakarta Mail socket operations; they do not establish a strict wall-clock bound for the complete SMTP transaction. Keeping each timeout below the claim lease is a startup safety check, not proof that a send always finishes before lease expiry. Operators must monitor timeout/failure rates and size the lease for their SMTP exchange behavior.
 - A successful SMTP call means the configured SMTP transport accepted the call; it is not proof that the recipient received or read the message. Delivery remains at-least-once at the provider boundary. A provider can accept a message before a timeout or before local token-guarded finalization fails, and expired-claim recovery can then cause another external send. Claim tokens fence database finalization only; neither the lease nor socket timeouts provide exactly-once email delivery.
 
@@ -103,7 +103,7 @@ app.notification.smtp.read-timeout=PT30S
 app.notification.smtp.write-timeout=PT30S
 ```
 
-The default Compose stack deliberately omits `SPRING_MAIL_HOST` and `SPRING_MAIL_PORT`, so disabled notification SMTP does not activate Spring Mail or make application health depend on an SMTP server. To opt in under Compose, supply `APP_NOTIFICATION_SMTP_ENABLED=true` together with Spring Boot's required `SPRING_MAIL_HOST` and any provider-required port, authentication, or TLS variables in a deployment-specific Compose override. Username, password, authentication, TLS, STARTTLS, and a custom port remain optional at the repository boundary because unauthenticated internal relays are supported. Do not add a placeholder mail host to the default stack. SMTP is neither a readiness nor a liveness dependency; DNS, reachability, credentials, certificate trust, sender authorization, and relay policy are verified operationally and delivery failures continue through the notification retry/recovery path.
+The default Compose stack deliberately omits `SPRING_MAIL_HOST` and `SPRING_MAIL_PORT`, so disabled notification SMTP does not activate Spring Mail or make application health depend on an SMTP server. To opt in under Compose, supply `APP_NOTIFICATION_SMTP_ENABLED=true` together with Spring Boot's required `SPRING_MAIL_HOST` and any provider-required protocol, port, authentication, or TLS variables in a deployment-specific Compose override. Unauthenticated internal relays remain supported. Do not add a placeholder mail host to the default stack. SMTP is neither a readiness nor a liveness dependency. Operators verify DNS, reachability, credentials, certificate trust, sender authorization, and relay policy. Delivery failures continue through the notification retry and recovery path.
 
 ## Event metadata and versioning decision
 
@@ -237,11 +237,7 @@ could aid tracing, but would not provide duplicate suppression; the adapter ther
 `SimpleMailMessage` and the `void` sender contract rather than representing false provider
 precision or changing content construction.
 
-The default claim lease is five minutes. The application maps its finite connection,
-read, and write timeouts to Jakarta Mail's `mail.smtp.connectiontimeout`,
-`mail.smtp.timeout`, and `mail.smtp.writetimeout` millisecond properties. Each defaults
-to 30 seconds, must be positive, must fit Jakarta Mail's positive integer millisecond
-range, and must be shorter than the claim lease. These per-operation bounds reduce but
-cannot eliminate overlap after lease expiry: token ownership prevents a stale worker
-from changing database state but cannot prevent or undo either external SMTP side
-effect.
+The default claim lease is five minutes. Individual transport waits can repeat within
+one send and overlap with a later attempt after the lease expires. Token ownership
+prevents a stale worker from changing database state while an external send can still
+complete.
