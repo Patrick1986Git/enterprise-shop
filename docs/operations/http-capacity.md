@@ -71,6 +71,10 @@ proving cancellation of the servlet transaction.
 
 When Tomcat workers greatly outnumber available Hikari connections, as many DB-seeking request threads as the worker ceiling permits can block in Hikari (less workers doing non-DB work), each until the configured acquisition timeout. Their stacks and request state consume memory and the runnable/wakeup population adds scheduling cost. A timed-out acquisition becomes a request failure through the existing error handling; it is neither queue rejection nor `429`.
 
+JDBC connection establishment, pgJDBC socket reads, and PostgreSQL statement and lock waits have separate settings.
+A request can make multiple acquisitions and execute multiple statements in one transaction. Account for those waits
+when sizing request and drain budgets. See [database timeout boundaries](./database.md#sql-lock-wait-and-transaction-boundedness).
+
 The readiness `db` contributor uses the same pool. Under saturation its health probe can also time out, report readiness down, and cause the edge to remove the replica while liveness stays up. This may help drain demand, but simultaneous removal of saturated replicas can shift traffic to peers and create positive feedback. No health membership changes are justified: deployments must combine readiness with pool and Tomcat metrics, configure routing thresholds/hysteresis appropriate to their platform, and leave enough probe and drain budget when selecting capacities.
 
 When all workers are busy, an already admitted request waits for a worker while connections remain within connector capacity. At `max-connections`, further connections wait in the accept backlog. When that backlog is full, the OS/connector may refuse, reset, or leave connection attempts to time out; there is no guaranteed application response because no servlet necessarily runs. None of these conditions produces a repository-defined `429`. HTTP handler exceptions and status codes count as request outcomes; pre-servlet connection failures require edge, host, and connector telemetry.

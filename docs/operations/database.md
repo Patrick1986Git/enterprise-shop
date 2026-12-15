@@ -41,7 +41,8 @@ Production Hikari capacity is a deployment-owned contract. Every replica has one
 must supply `DATABASE_MAXIMUM_POOL_SIZE`, `DATABASE_MINIMUM_IDLE`, and
 `DATABASE_CONNECTION_TIMEOUT_MILLISECONDS`. The repository deliberately provides no production numeric fallback.
 Values must satisfy `maximumPoolSize > 0`, `minimumIdle >= 0`, `minimumIdle <= maximumPoolSize`, and HikariCP's
-250-millisecond minimum connection timeout; invalid values stop startup and identify only the property.
+250-millisecond minimum connection timeout. The runtime pool rejects invalid settings during datasource binding or
+validation, before it creates physical connections.
 
 Budget application connections database-wide rather than sizing one replica in isolation:
 
@@ -68,6 +69,18 @@ request, worker, and shutdown budgets. It is not a transaction timeout and must 
 or notification/reservation claim leases: those bound different operations and a complete workflow may acquire more
 than one connection in separate transactions.
 
+The acquisition value is a whole number of milliseconds from 250 through 2,147,483,647,499, excluding
+2,147,483,647. HikariCP 7.1.0 uses the millisecond value for acquisition, and separately rounds it to the nearest
+second with a one-second minimum by default for JDBC `DataSource.setLoginTimeout(int)`. The upper endpoint keeps
+that rounded value within the signed 32-bit seconds range. Hikari maps zero to its 2,147,483,647-millisecond
+sentinel and skips the JDBC login setting at that sentinel.
+
+With the runtime JDBC URL, Hikari uses its `DriverDataSource`, which writes the derived seconds to the JVM's
+`DriverManager`. pgJDBC 42.7.12 normally uses its own `loginTimeout` property, which accepts fractional seconds and
+defaults to zero, disabling the separate login timer. `connectTimeout` controls each TCP socket connection attempt
+in whole seconds. A deployment that configures these driver options owns their values. Hikari acquisition and JDBC
+connection establishment can therefore finish at different times.
+
 The HikariCP lifecycle defaults are a 5-second validation timeout, a 10-minute idle timeout, a 30-minute maximum
 lifetime, a 2-minute keepalive, and a 1-millisecond initialization-failure timeout. The
 deployment must override relevant standard `spring.datasource.hikari.*` properties when a PostgreSQL service, network,
@@ -91,7 +104,8 @@ The audit treats each timeout layer independently.
 | Layer | Current repository contract | What it does not bound |
 | --- | --- | --- |
 | Hikari connection acquisition | Production must provide `DATABASE_CONNECTION_TIMEOUT_MILLISECONDS`. Hikari applies it only while `DataSource.getConnection()` waits for a pool entry. | SQL, a lock wait, or a transaction after the connection has been borrowed. |
-| JDBC/network | Production requires a positive deployment-owned pgJDBC `socketTimeout`; no global `Statement.setQueryTimeout` or `Connection.setNetworkTimeout` is configured. | The socket bound covers stalled reads, not server execution, lock acquisition, transaction duration, or a whole request. |
+| JDBC connection establishment | pgJDBC `loginTimeout` controls the caller's wait for a new physical connection, and `connectTimeout` controls TCP socket connect operations. Hikari's acquisition setting also supplies a separate JDBC login value as described above. | Reads after login, server execution, and the lifetime of a borrowed connection. |
+| JDBC socket reads | `DATABASE_SOCKET_TIMEOUT_SECONDS` supplies `socketTimeout` as 1 through 2,147,483 whole decimal seconds. pgJDBC parses the datasource value as an integer and multiplies it by 1,000 for the signed 32-bit socket read timeout. | Server execution, lock acquisition, transaction duration, and the duration of a request or result comprising multiple reads. |
 | SQL statement | Production startup requires the effective runtime-session PostgreSQL `statement_timeout` to be finite. | The deployment owns its value; it is not a whole-request deadline. |
 | Lock wait | Production startup requires a finite effective runtime `lock_timeout` shorter than `statement_timeout`. | Correctness-critical locks remain blocking; deployment chooses the permitted wait. |
 | Spring transaction | There is no `spring.transaction.default-timeout`, transaction-manager override, or `@Transactional(timeout=...)`. Read-only transactions differ only in the read-only hint, not duration. | Transaction completion and idle-in-transaction time. A Spring timeout, if later used, is not a forceful wall-clock cancellation guarantee for arbitrary blocked driver I/O. |
@@ -278,9 +292,10 @@ while the application is live leaves existing sessions unchanged but affects lat
 could otherwise produce a heterogeneous pool. JDBC startup `options` are also applied by pgJDBC to every connection
 created from the unchanged datasource. An externally supplied session-setting connection-init statement runs for every
 new connection but can override defaults according to statement order; production now reserves the repository-owned
-Hikari init statement for validation, not value assignment. The application does not parse `DATABASE_URL` as policy.
-Because `socketTimeout` is a pgJDBC datasource property, the same positive configured value is applied during every
-physical connection creation independently of the server-session check.
+Hikari init statement for validation, not value assignment. The application reads effective PostgreSQL session
+settings independently of `DATABASE_URL`. pgJDBC gives JDBC URL parameters precedence over datasource properties.
+Use the validated `DATABASE_SOCKET_TIMEOUT_SECONDS` setting for the runtime read bound. Deployment owners must
+verify the effective bound if they also supply `socketTimeout` in `DATABASE_URL`.
 
 When init validation fails, Hikari closes that candidate and continues its own fill/replacement attempts; no custom
 retry loop is added. Existing admitted connections remain usable until ordinary retirement or failure. Callers begin
@@ -289,7 +304,7 @@ readiness contributor also reports DOWN, while liveness stays independent. Stand
 creation, acquisition, usage, and timeout meters plus sanitized pool logs are sufficient evidence, so no custom metric
 or high-cardinality tag is added.
 
-The separate positive `DATABASE_SOCKET_TIMEOUT_SECONDS` requirement supplies pgJDBC's network-read bound. PostgreSQL
+The separate `DATABASE_SOCKET_TIMEOUT_SECONDS` requirement supplies pgJDBC's network-read bound. PostgreSQL
 server cancellation cannot ensure delivery over a broken network path, while this socket bound cannot cancel server
 work or establish a whole-request deadline.
 
@@ -299,8 +314,8 @@ work or establish a whole-request deadline.
    `SHOW idle_in_transaction_session_timeout` (or equivalent `current_setting(...)` calls).
 2. Configure deployment-selected finite values at the runtime role or role-in-database level, keeping lock timeout
    shorter than statement timeout and leaving migration, admin, restore, and maintenance identities separate.
-3. Verify the effective settings in a fresh runtime session and configure a positive deployment-selected pgJDBC socket
-   timeout.
+3. Verify the effective settings in a fresh runtime session and configure a deployment-selected pgJDBC socket timeout
+   within the supported range.
 4. Deploy the validators. Unsafe or unreadable policy stops startup, and unsafe later physical connections are rejected,
    while diagnostics report only the semantic requirement and never URL, username, credential, or raw driver detail.
 5. Verify startup, readiness, ordinary queries, and expected contention before routing traffic.
