@@ -3,6 +3,7 @@ package com.company.shop.module.notification.delivery;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import java.io.PrintWriter;
 import java.io.StringWriter;
@@ -222,11 +223,13 @@ class NotificationDeliveryConfigurationTest {
                 });
     }
 
-    @Test
-    void configuration_shouldRejectReplacementProviderForSmtpWithoutExposingItsClassName()
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void configuration_shouldRejectReplacementProviderForSmtpWithoutExposingItsClassName(boolean storeProvider)
             throws NoSuchProviderException {
         Session session = Session.getInstance(new Properties());
-        session.setProvider(new Provider(Provider.Type.TRANSPORT, "smtp", "example.PrivateTransport", null, null));
+        Provider.Type type = storeProvider ? Provider.Type.STORE : Provider.Type.TRANSPORT;
+        session.setProvider(new Provider(type, "smtp", "example.PrivateProvider", null, null));
         JavaMailSenderImpl mailSender = new JavaMailSenderImpl();
         mailSender.setSession(session);
 
@@ -236,7 +239,25 @@ class NotificationDeliveryConfigurationTest {
                     assertThat(context).hasFailed();
                     assertThat(stackTrace(context.getStartupFailure()))
                             .contains("SMTP notification delivery requires the built-in Angus Mail transport")
-                            .doesNotContain("example.PrivateTransport", "relay.example.invalid");
+                            .doesNotContain("example.PrivateProvider", "relay.example.invalid");
+                });
+    }
+
+    @Test
+    void configuration_shouldRejectUnavailableProviderWithoutExposingProviderDetails() throws NoSuchProviderException {
+        Session session = mock(Session.class);
+        when(session.getProvider("smtps")).thenThrow(new NoSuchProviderException("private-provider-details"));
+        JavaMailSenderImpl mailSender = new JavaMailSenderImpl();
+        mailSender.setProtocol("smtps");
+        mailSender.setSession(session);
+
+        contextRunner.withBean(JavaMailSenderImpl.class, () -> mailSender)
+                .withPropertyValues("app.notification.smtp.enabled=true", "spring.mail.host=relay.example.invalid")
+                .run(context -> {
+                    assertThat(context).hasFailed();
+                    assertThat(stackTrace(context.getStartupFailure()))
+                            .contains("SMTP notification delivery requires the built-in Angus Mail transport")
+                            .doesNotContain("private-provider-details", "relay.example.invalid");
                 });
     }
 
