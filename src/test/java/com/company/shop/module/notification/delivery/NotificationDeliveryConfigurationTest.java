@@ -266,6 +266,7 @@ class NotificationDeliveryConfigurationTest {
         Properties sessionProperties = new Properties();
         sessionProperties.setProperty("mail.transport.protocol", "smtps");
         sessionProperties.setProperty("mail.smtps.auth", "true");
+        sessionProperties.setProperty("mail.smtps.ssl.checkserveridentity", "true");
         Session session = Session.getInstance(sessionProperties);
         RecordingJavaMailSender mailSender = new RecordingJavaMailSender();
         mailSender.setSession(session);
@@ -285,6 +286,7 @@ class NotificationDeliveryConfigurationTest {
                             .containsEntry("mail.smtps.timeout", "30000")
                             .containsEntry("mail.smtps.writetimeout", "30000")
                             .containsEntry("mail.smtps.auth", "true")
+                            .containsEntry("mail.smtps.ssl.checkserveridentity", "true")
                             .doesNotContainKey("mail.smtp.timeout");
                     assertThat(mailSender.getJavaMailProperties()).isEmpty();
                     assertThat(mailSender.connectionTested).isFalse();
