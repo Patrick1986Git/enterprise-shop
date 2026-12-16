@@ -80,6 +80,36 @@ class NotificationRepositoryIT extends PostgresContainerSupport {
     }
 
     @Test
+    void saveAndLoad_shouldPersistFiniteClaimAndRetryTimestampsAtPostgresPrecision() {
+        Instant claimedAt = Instant.parse("2026-09-26T12:00:00.123456Z");
+        Instant lastFiniteTimestamp = Instant.parse("+294276-12-31T23:59:59.999999Z");
+        Notification notification = Notification.pending(
+                "ORDER_PLACED_EMAIL", "customer@example.com", "Order placed",
+                "Your order has been placed.", UUID.randomUUID(), claimedAt);
+        UUID claimToken = UUID.randomUUID();
+        notification.claim(claimToken, claimedAt, lastFiniteTimestamp.plusNanos(499));
+        UUID id = notificationRepository.saveAndFlush(notification).getId();
+        entityManager.clear();
+
+        Notification claimed = notificationRepository.findById(id).orElseThrow();
+        assertThat(claimed.getClaimToken()).isEqualTo(claimToken);
+        assertThat(claimed.getLastAttemptAt()).isEqualTo(claimedAt);
+        assertThat(claimed.getClaimExpiresAt()).isEqualTo(lastFiniteTimestamp);
+        assertThat(notificationRepository.findClaimableBatchForUpdate(1, 3)).isEmpty();
+
+        Instant failureTime = Instant.parse("+294276-12-31T23:59:59.999998Z");
+        assertThat(claimed.finalizeFailed(claimToken, "retry", 3, failureTime.plusNanos(500))).isTrue();
+        notificationRepository.flush();
+        entityManager.clear();
+
+        Notification retried = notificationRepository.findById(id).orElseThrow();
+        assertThat(retried.getNextAttemptAt()).isEqualTo(lastFiniteTimestamp);
+        assertThat(retried.getClaimExpiresAt()).isNull();
+        assertThat(retried.getAttempts()).isOne();
+        assertThat(notificationRepository.findClaimableBatchForUpdate(1, 3)).isEmpty();
+    }
+
+    @Test
     void saveAndLoad_shouldPreserveLastAttemptAtAfterLifecycleTransition() {
         Notification notification = Notification.pending(
                 "ORDER_PLACED_EMAIL",

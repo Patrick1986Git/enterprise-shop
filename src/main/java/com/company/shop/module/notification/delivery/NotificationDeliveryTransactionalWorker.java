@@ -30,7 +30,7 @@ public class NotificationDeliveryTransactionalWorker {
     private ClaimedNotification claim(Notification notification) {
         Instant now = repository.currentDatabaseTime();
         UUID token = UUID.randomUUID();
-        notification.claim(token, now, now.plus(properties.claimDuration()));
+        notification.claim(token, now, properties.claimExpiresAt(now));
         return new ClaimedNotification(notification, token);
     }
 
@@ -47,9 +47,11 @@ public class NotificationDeliveryTransactionalWorker {
         return repository.findByIdForUpdate(id)
                 .map(notification -> {
                     if (!notification.ownsClaim(token)) return false;
-                    Instant failedAt = repository.currentDatabaseTime();
-                    return notification.finalizeFailed(token, error, properties.maxAttempts(),
-                            failedAt.plus(properties.retryDelay()));
+                    int maxAttempts = properties.maxAttempts();
+                    Instant nextAttemptAt = notification.hasAttemptsRemaining(maxAttempts)
+                            ? properties.nextAttemptAt(repository.currentDatabaseTime())
+                            : null;
+                    return notification.finalizeFailed(token, error, maxAttempts, nextAttemptAt);
                 })
                 .orElse(false);
     }

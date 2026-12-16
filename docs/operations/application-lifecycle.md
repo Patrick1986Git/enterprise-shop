@@ -65,6 +65,11 @@ An outbox candidate remains `PENDING` until its handler and `markProcessed` oper
 
 Notification delivery commits a tokenized `PROCESSING` claim before provider I/O, whose transaction is separate from sending and finalization. A graceful stop gives the current batch the scheduler phase budget to finish; it does not borrow or extend the web drain phase. If termination occurs after SMTP accepted a message but before success finalization, the claim becomes eligible again after its five-minute default duration; duplicate delivery remains an unavoidable at-least-once boundary and the claim token prevents a stale worker from finalizing a newer claim. Expired claims at the attempt limit become failed rather than cycling forever.
 
+Fixed delay controls the cadence between polls. Claim duration and retry delay set
+separate PostgreSQL deadlines. At the attempt limit, failure finalization clears the
+claim without scheduling a retry. Individual SMTP and SMTPS waits and the scheduler
+shutdown phase have separate bounds. [Notification timing contract](../architecture/outbox-and-notifications.md#notification-delivery-transaction-contract)
+
 ### Reservation expiration
 
 Reservation expiration commits a tokenized five-minute claim lease before Stripe work. Stripe calls occur outside the claim transaction, and terminal transitions are convergent. Its in-flight invocation receives the scheduler phase budget, independently of HTTP draining. When sizing the call policy against the lease and termination allowance, account for connection establishment, potentially multiple read waits per attempt, and Stripe Java's retry backoff. The lease governs when another replica may reclaim work, subject to the retry delay and attempt budget. Provider idempotency and terminal-state convergence protect payment and inventory state when termination occurs between a provider response and local finalization.

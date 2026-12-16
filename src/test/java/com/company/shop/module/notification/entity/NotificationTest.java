@@ -220,7 +220,7 @@ class NotificationTest {
         UUID token = claim(notification);
         Instant claimAttemptAt = notification.getLastAttemptAt();
 
-        assertThat(notification.finalizeFailed(token, "terminal failure", 1, Instant.now().plusSeconds(60))).isTrue();
+        assertThat(notification.finalizeFailed(token, "terminal failure", 1, null)).isTrue();
 
         assertThat(notification.getStatus()).isEqualTo(NotificationStatus.FAILED);
         assertThat(notification.getAttempts()).isEqualTo(1);
