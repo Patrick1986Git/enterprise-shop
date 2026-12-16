@@ -89,8 +89,8 @@ outbox, reservation-expiration, and notification-delivery worker control is ther
 placeholder in `application-prod.yml` and a row above. The repository fallbacks preserve safe, established behavior, but
 they are not recommendations for production throughput or capacity. Enablement and tuning remain deployment decisions;
 an intentionally disabled worker is valid, while actionable/backlog metrics provide runtime evidence when work is
-unintentionally left disabled. Invalid repository-owned worker values fail during startup, before traffic, rather than
-changing persistent-state transition semantics.
+unintentionally left disabled. Configuration binding rejects unsupported notification timing representations at startup.
+The claim and retry transactions also check that the resulting deadline fits in PostgreSQL at the time of the transition.
 
 ## Conditional framework-bound SMTP configuration
 
