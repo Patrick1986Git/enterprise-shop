@@ -548,7 +548,7 @@ class TrivyActualImageIdentityTest(unittest.TestCase):
 
 
 class TrivyCompatibilityStorageTest(unittest.TestCase):
-    # Exact blocking findings from the pinned reference executable in CI #1301.
+    # Exact blocking findings from the pinned reference executable in CI #1445, attempt 5.
     REFERENCE_FINDINGS = {
         ('CVE-2026-111943', 'stdlib', 'v1.27.1', 'HIGH'),
         ('CVE-2026-116587', 'github.com/go-jose/go-jose/v4', 'v4.1.5', 'HIGH'),
@@ -559,6 +559,13 @@ class TrivyCompatibilityStorageTest(unittest.TestCase):
         ('CVE-2026-78669', 'stdlib', 'v1.27.1', 'HIGH'),
         ('CVE-2026-95839', 'github.com/containerd/containerd/v2', 'v2.4.1', 'HIGH'),
         ('CVE-2026-97031', 'stdlib', 'v1.27.1', 'HIGH'),
+        ('CVE-2026-97044', 'golang.org/x/net', 'v0.59.0', 'HIGH'),
+        ('CVE-2026-97044', 'stdlib', 'v1.27.1', 'HIGH'),
+        ('CVE-2026-97047', 'golang.org/x/net', 'v0.59.0', 'HIGH'),
+        ('CVE-2026-97047', 'stdlib', 'v1.27.1', 'HIGH'),
+        ('CVE-2026-97048', 'stdlib', 'v1.27.1', 'HIGH'),
+        ('CVE-2026-97049', 'stdlib', 'v1.27.1', 'HIGH'),
+        ('CVE-2026-97053', 'stdlib', 'v1.27.1', 'HIGH'),
     }
 
     def setUp(self):
@@ -571,6 +578,7 @@ class TrivyCompatibilityStorageTest(unittest.TestCase):
         self.reference = b'reference fixture'
         self.reference_findings = self.REFERENCE_FINDINGS.copy()
         self.candidate_findings = {}
+        self.candidate_purl = 'pkg:generic/fixture@1'
         self.failure = None
         self.commands = []
         self.runs = []
@@ -634,9 +642,10 @@ class TrivyCompatibilityStorageTest(unittest.TestCase):
                 pass
             elif '--output' in command:
                 output = mounts['/evidence'] / Path(command[command.index('--output') + 1]).name
+                purl = self.candidate_purl if 'local/candidate:fixture' in command else 'pkg:generic/fixture@1'
                 if 'convert' in command:
                     COMPAT.write(output, {'bomFormat': 'CycloneDX', 'specVersion': '1.7',
-                        'components': [{'purl': 'pkg:generic/fixture@1'}]})
+                        'components': [{'purl': purl}]})
                 else:
                     name = output.name.removesuffix('.raw.json')
                     findings = self.reference_findings if name == 'reference-rootfs' else (
@@ -644,7 +653,7 @@ class TrivyCompatibilityStorageTest(unittest.TestCase):
                         if name == 'vulnerable' else self.candidate_findings.get(name, set()))
                     COMPAT.write(output, {'SchemaVersion': 2, 'Trivy': {'Version': '0.75.0'},
                         'Metadata': {'ImageID': self.actual_image[1]}, 'Results': [{
-                            'Packages': [{'Identifier': {'PURL': 'pkg:generic/fixture@1'}}],
+                            'Packages': [{'Identifier': {'PURL': purl}}],
                             'Vulnerabilities': [dict(zip(('VulnerabilityID', 'PkgName', 'InstalledVersion', 'Severity'), v))
                                                 for v in findings]}]})
             else:
@@ -805,8 +814,12 @@ class TrivyCompatibilityStorageTest(unittest.TestCase):
             self.assert_cleaned(directory)
 
     def test_previous_reference_finding_set_is_rejected(self):
-        self.reference_findings = {v for v in self.reference_findings
-                                   if v[0] not in {'CVE-2026-78661', 'CVE-2026-95839'}}
+        reclassified = {'CVE-2026-97044', 'CVE-2026-97047', 'CVE-2026-97048',
+                        'CVE-2026-97049', 'CVE-2026-97053'}
+        self.reference_findings = {
+            (advisory, package, version, 'UNKNOWN' if advisory in reclassified else severity)
+            for advisory, package, version, severity in self.reference_findings
+        }
         with self.assertRaisesRegex(ValueError, 'differs from the reviewed blocking findings'):
             COMPAT.collect(self.build, self.root / 'previous-reference-set')
 
@@ -825,6 +838,11 @@ class TrivyCompatibilityStorageTest(unittest.TestCase):
                 self.candidate_findings = {name: {('CVE-2026-00000', 'example/module', 'v1.0.0', severity)}}
                 with self.assertRaisesRegex(ValueError, 'Actual candidate still has HIGH/CRITICAL findings'):
                     COMPAT.collect(self.build, self.root / name)
+
+    def test_scanners_must_agree_even_when_each_raw_report_matches_its_sbom(self):
+        self.candidate_purl = 'pkg:generic/fixture@2'
+        with self.assertRaisesRegex(ValueError, 'Scanner behavior/package/advisory disagreement'):
+            COMPAT.collect(self.build, self.root / 'package-disagreement')
 
     def test_download_exhaustion_is_secret_free_and_the_next_run_has_fresh_state(self):
         directory = self.root / 'failed'

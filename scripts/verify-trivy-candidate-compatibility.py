@@ -25,7 +25,14 @@ EXPECTED = {('CVE-2026-111943', 'stdlib', 'v1.27.1', 'HIGH'),
             ('CVE-2026-78667', 'stdlib', 'v1.27.1', 'HIGH'),
             ('CVE-2026-78669', 'stdlib', 'v1.27.1', 'HIGH'),
             ('CVE-2026-95839', 'github.com/containerd/containerd/v2', 'v2.4.1', 'HIGH'),
-            ('CVE-2026-97031', 'stdlib', 'v1.27.1', 'HIGH')}
+            ('CVE-2026-97031', 'stdlib', 'v1.27.1', 'HIGH'),
+            ('CVE-2026-97044', 'golang.org/x/net', 'v0.59.0', 'HIGH'),
+            ('CVE-2026-97044', 'stdlib', 'v1.27.1', 'HIGH'),
+            ('CVE-2026-97047', 'golang.org/x/net', 'v0.59.0', 'HIGH'),
+            ('CVE-2026-97047', 'stdlib', 'v1.27.1', 'HIGH'),
+            ('CVE-2026-97048', 'stdlib', 'v1.27.1', 'HIGH'),
+            ('CVE-2026-97049', 'stdlib', 'v1.27.1', 'HIGH'),
+            ('CVE-2026-97053', 'stdlib', 'v1.27.1', 'HIGH')}
 
 
 def require(condition, message):
