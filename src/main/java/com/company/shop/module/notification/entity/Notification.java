@@ -137,16 +137,20 @@ public class Notification extends BaseEntity {
         return status == NotificationStatus.PROCESSING && claimToken != null && claimToken.equals(token);
     }
 
+    public boolean hasAttemptsRemaining(int maxAttempts) {
+        return attempts < maxAttempts;
+    }
+
     public boolean finalizeFailed(UUID token, String errorMessage, int maxAttempts, Instant nextAttempt) {
         if (!ownsClaim(token)) return false;
         lastError = errorMessage;
         sentAt = null;
-        if (attempts >= maxAttempts) {
-            status = NotificationStatus.FAILED;
-            nextAttemptAt = null;
-        } else {
+        if (hasAttemptsRemaining(maxAttempts)) {
             status = NotificationStatus.PENDING;
             nextAttemptAt = nextAttempt;
+        } else {
+            status = NotificationStatus.FAILED;
+            nextAttemptAt = null;
         }
         clearClaim();
         return true;

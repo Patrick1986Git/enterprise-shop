@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.sql.Timestamp;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -29,7 +30,10 @@ import com.company.shop.module.notification.repository.NotificationRepository;
 import com.company.shop.module.notification.service.NotificationService;
 import com.company.shop.persistence.support.PostgresContainerSupport;
 
-@SpringBootTest
+@SpringBootTest(properties = {
+        "app.notification.delivery.claim-duration=PT300.000000499S",
+        "app.notification.delivery.retry-delay=PT60.000000500S"
+})
 @ActiveProfiles("test")
 class NotificationDeliveryConcurrencyIT extends PostgresContainerSupport {
 
@@ -169,17 +173,44 @@ class NotificationDeliveryConcurrencyIT extends PostgresContainerSupport {
         Instant claimExpiresAt = ((Timestamp) claimed.get("claim_expires_at")).toInstant();
 
         assertThat(lastAttemptAt).isBetween(beforeClaim, afterClaim);
-        assertThat(claimExpiresAt).isEqualTo(lastAttemptAt.plus(properties.claimDuration()));
+        assertThat(claimExpiresAt).isEqualTo(lastAttemptAt.plusSeconds(300));
         assertThat(lastAttemptAt).isBefore(ClockSkewConfiguration.APPLICATION_TIME.minusSeconds(60));
 
         Instant beforeFailure = databaseTime();
         assertThat(transactionalWorker.finalizeFailure(notification.getId(), claim.token(), "retry")).isTrue();
         Instant afterFailure = databaseTime();
-        Instant nextAttemptAt = ((Timestamp) row(notification.getId()).get("next_attempt_at")).toInstant();
+        Map<String, Object> retried = row(notification.getId());
+        Instant nextAttemptAt = ((Timestamp) retried.get("next_attempt_at")).toInstant();
 
+        Duration persistedRetryDelay = Duration.ofSeconds(60).plusNanos(1_000);
         assertThat(nextAttemptAt).isBetween(
-                beforeFailure.plus(properties.retryDelay()),
-                afterFailure.plus(properties.retryDelay()));
+                beforeFailure.plus(persistedRetryDelay), afterFailure.plus(persistedRetryDelay));
+        assertThat(retried.get("status")).isEqualTo("PENDING");
+        assertThat(retried.get("attempts")).isEqualTo(1);
+        assertThat(retried.get("claim_token")).isNull();
+        assertThat(transactionalWorker.claimBatch(1)).isEmpty();
+    }
+
+    @Test
+    void finalProviderFailure_shouldCommitTerminalStateAndRejectFurtherFinalization() {
+        Notification notification = save("final-failure@example.com");
+        jdbcTemplate.update("UPDATE notifications SET attempts = ? WHERE id = ?",
+                properties.maxAttempts() - 1, notification.getId());
+        ClaimedNotification claim = transactionalWorker.claimBatch(1).getFirst();
+        Object claimedAt = row(notification.getId()).get("last_attempt_at");
+
+        assertThat(transactionalWorker.finalizeFailure(notification.getId(), claim.token(), "terminal")).isTrue();
+        assertThat(transactionalWorker.finalizeSuccess(notification.getId(), claim.token())).isFalse();
+        assertThat(transactionalWorker.claimBatch(1)).isEmpty();
+
+        Map<String, Object> failed = row(notification.getId());
+        assertThat(failed.get("status")).isEqualTo("FAILED");
+        assertThat(failed.get("attempts")).isEqualTo(properties.maxAttempts());
+        assertThat(failed.get("last_attempt_at")).isEqualTo(claimedAt);
+        assertThat(failed.get("last_error")).isEqualTo("terminal");
+        assertThat(failed.get("next_attempt_at")).isNull();
+        assertThat(failed.get("claim_token")).isNull();
+        assertThat(failed.get("claim_expires_at")).isNull();
     }
 
     @Test

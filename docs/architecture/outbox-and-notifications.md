@@ -173,7 +173,7 @@ still owns the row.
 PostgreSQL wall time owns durable notification coordination. Eligibility and operational
 counts use `statement_timestamp()` in each statement. After claim selection has locked
 the row, the worker samples `clock_timestamp()` as `Tclaim` and uses that one instant
-for `last_attempt_at` and `claim_expires_at = Tclaim + claim-duration`. Both due and
+for `last_attempt_at` and the base of `claim_expires_at`. Both due and
 expired-claim comparisons are inclusive (`next_attempt_at <= statement_timestamp()` and
 `claim_expires_at <= statement_timestamp()`), so a row becomes eligible exactly at its
 boundary. Administrative delivery-state filtering obtains its observation instant from
@@ -185,13 +185,15 @@ the claim-start instant (`Tclaim`) throughout every claimed attempt, regardless 
 outcome. After the finalization transaction acquires the row lock and confirms token
 ownership, success samples `Tsuccess` and stores it only in `sent_at`. A retryable
 provider failure samples `Tfailure` at that same boundary and sets `next_attempt_at` to
-exactly `Tfailure + retry-delay`; it intentionally does not use claim time. Sampling
+the persisted value of `Tfailure + retry-delay`. Sampling
 `clock_timestamp()` after lock acquisition prevents connection or row-lock wait from
 consuming the configured post-failure delay. `CURRENT_TIMESTAMP` is deliberately not
 used because PostgreSQL fixes it at transaction start; `statement_timestamp()` is
 appropriate for statement-local eligibility, while `clock_timestamp()` represents the
 post-lock claim or finalization event. Stale tokens cause no time sample or transition.
-A terminal failure and an expired final claim both preserve `Tclaim`. Administrative
+A terminal failure clears the claim and preserves `Tclaim` without sampling another
+timestamp or calculating a retry. Recovery of an expired final claim also preserves
+`Tclaim`. Administrative
 requeue is immediately eligible because it clears `next_attempt_at`; its direct JVM
 timestamp is requeue audit metadata and does not control eligibility.
 
@@ -207,6 +209,28 @@ decisions. It aligns with the outbox and reservation workers because they share 
 durable coordination requirement, not merely for architectural symmetry. Display and
 audit timestamps that do not control delivery may continue to use the application
 clock or direct JVM time.
+
+The delivery properties validate the representation used by each consumer.
+
+- `app.notification.delivery.fixed-delay` controls the wait after a poll finishes. Spring
+  scheduling passes a positive signed 64-bit nanosecond delay to the Java executor.
+  Binding rejects durations outside 1 through 9,223,372,036,854,775,807 nanoseconds
+  before Spring's conversion can saturate. A bare number is in milliseconds.
+- `app.notification.delivery.claim-duration` and `app.notification.delivery.retry-delay`
+  produce absolute timestamps from `Tclaim + claim-duration` and `Tfailure + retry-delay`.
+  A bare number is in milliseconds. PostgreSQL supplies microsecond-aligned base times
+  and stores the deadlines as `TIMESTAMP WITH TIME ZONE` at microsecond precision.
+  pgJDBC rounds added fractional microseconds to the nearest microsecond, with a
+  half microsecond rounding up. Binding requires at least 500 nanoseconds so that the
+  persisted deadline advances, and rejects durations beyond the entire finite PostgreSQL
+  timestamp span. The worker checks the actual deadline against the latest finite instant
+  after accounting for that rounding. A deadline outside the range fails the transaction
+  with the owning property name. The effective upper duration depends on the database
+  time at the transition.
+
+Deployment owners choose the cadence, retry delay and claim duration. Scheduler load can
+delay a poll, and claim commit time consumes part of the lease. A lease does not bound the
+total time spent in the provider or in repeated connection, read and write waits.
 
 An unexpired claim cannot be stolen. An expired claim is eligible for a new worker;
 the new token prevents the stale worker from finalizing over that recovery attempt.

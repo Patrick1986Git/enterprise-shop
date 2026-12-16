@@ -4,8 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 import java.time.Duration;
+import java.time.Instant;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Configuration;
@@ -66,6 +69,40 @@ class NotificationDeliveryPropertiesTest {
     void binding_shouldFailClosedForInvalidWorkerValues() {
         contextRunner.withPropertyValues("app.notification.delivery.claim-duration=PT0S")
                 .run(context -> assertThat(context).hasFailed());
+    }
+
+    @Test
+    void binding_shouldPreserveRepresentableValuesWithoutApplyingMailTimeoutLimits() {
+        Duration largestFixedDelay = Duration.ofNanos(Long.MAX_VALUE);
+        Duration largestTimestampDelay = Duration.between(
+                Instant.parse("-4713-11-24T00:00:00Z"), Instant.parse("+294276-12-31T23:59:59.999999499Z"));
+        contextRunner.withPropertyValues(
+                "app.notification.delivery.fixed-delay=" + largestFixedDelay,
+                "app.notification.delivery.retry-delay=PT0.0000005S",
+                "app.notification.delivery.claim-duration=" + largestTimestampDelay)
+                .run(context -> {
+                    var properties = context.getBean(NotificationDeliveryProperties.class);
+                    assertThat(properties.fixedDelay()).isEqualTo(largestFixedDelay);
+                    assertThat(properties.retryDelay()).isEqualTo(Duration.ofNanos(500));
+                    assertThat(properties.claimDuration()).isEqualTo(largestTimestampDelay);
+                });
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "fixed-delay, PT2562047H47M16.854775808S, nanoseconds",
+            "fixed-delay, PT0S, positive",
+            "claim-duration, PT0.000000499S, microsecond",
+            "retry-delay, PT0.000000499S, microsecond",
+            "claim-duration, PT9435184819200S, PostgreSQL",
+            "retry-delay, PT9223372036854775807S, PostgreSQL"
+    })
+    void binding_shouldIdentifyUnsupportedTimingProperty(String property, String value, String diagnostic) {
+        String key = "app.notification.delivery." + property;
+        contextRunner.withPropertyValues(key + "=" + value).run(context ->
+                assertThat(context.getStartupFailure())
+                        .hasRootCauseInstanceOf(IllegalArgumentException.class)
+                        .rootCause().hasMessageContainingAll(key, diagnostic));
     }
 
     @Configuration
