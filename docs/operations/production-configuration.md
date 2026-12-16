@@ -99,9 +99,10 @@ The canonical inventory above remains limited to `${...}` placeholders explicitl
 may be supplied through relaxed environment binding without appearing as placeholders in that file. They are therefore
 listed separately and are not inputs to the placeholder drift validator.
 
-When `NOTIFICATION_SMTP_ENABLED=true`, `SPRING_MAIL_HOST` (`spring.mail.host`) is required and must be non-blank. The
-application validates only that local invariant and does not connect to the server during startup. The following settings
-remain deployment/provider choices:
+When `NOTIFICATION_SMTP_ENABLED=true`, the built-in adapter requires a non-blank `SPRING_MAIL_HOST` (`spring.mail.host`),
+a compatible `JavaMailSenderImpl`, and a supported protocol and provider. It validates local configuration without
+connecting to the provider. Spring Boot's separate `spring.mail.test-connection` opt-in defaults to off. The following
+settings remain deployment/provider choices.
 
 | Environment binding | Spring property | Requirement | Classification |
 | --- | --- | --- | --- |
@@ -109,17 +110,25 @@ remain deployment/provider choices:
 | `SPRING_MAIL_PORT` | `spring.mail.port` | Optional; if absent, SMTP uses its protocol default port. | Non-secret. |
 | `SPRING_MAIL_USERNAME` | `spring.mail.username` | Optional; required only by the selected provider/relay policy. | Sensitive identity configuration; not necessarily secret. |
 | `SPRING_MAIL_PASSWORD` | `spring.mail.password` | Optional; required only by the selected provider/relay policy. | Secret; inject from deployment-controlled secret storage. |
-| `SPRING_MAIL_PROTOCOL` | `spring.mail.protocol` | Optional; Spring Boot defaults to `smtp`. | Non-secret. |
+| `SPRING_MAIL_PROTOCOL` | `spring.mail.protocol` | Optional. Spring Boot defaults to `smtp`. The built-in adapter supports `smtp` and `smtps`. | Non-secret. |
 | `SPRING_MAIL_SSL_ENABLED` | `spring.mail.ssl.enabled` | Optional; deployment-owned transport-security policy. | Sensitive operational security configuration. |
 | `SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH` | `spring.mail.properties[mail.smtp.auth]` | Optional; deployment-owned authentication policy. | Sensitive operational security configuration. |
+| `SPRING_MAIL_PROPERTIES_MAIL_SMTPS_AUTH` | `spring.mail.properties[mail.smtps.auth]` | Optional. Deployment-owned authentication policy for `smtps`. | Sensitive operational security configuration. |
 | `SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE` | `spring.mail.properties[mail.smtp.starttls.enable]` | Optional; deployment-owned STARTTLS policy. | Sensitive operational security configuration. |
 | `SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_REQUIRED` | `spring.mail.properties[mail.smtp.starttls.required]` | Optional; deployment-owned STARTTLS policy. | Sensitive operational security configuration. |
 
-Spring Boot does not supply username, password, authentication, STARTTLS, or implicit TLS requirements. The resolved SMTP
-implementation defaults authentication, STARTTLS, and implicit TLS to disabled. This repository deliberately does not
-replace those provider-specific decisions with a second transport-properties abstraction. Repository-owned
-`NOTIFICATION_SMTP_*_TIMEOUT` values are applied directly to the effective Jakarta Mail session after Spring Boot creates
-the sender.
+With `smtp`, deployments can use a plain relay, configure STARTTLS under `mail.smtp.*`, or request implicit TLS with
+`spring.mail.ssl.enabled=true`. All three use the `mail.smtp.*` namespace. With `smtps`, Angus Mail starts with implicit
+TLS and uses `mail.smtps.*` for provider properties. Where a custom or JNDI session supplies the sender's configuration,
+Spring uses the sender protocol if set, then the session's `mail.transport.protocol`, then `smtp`. Authentication,
+credentials, TLS requirements, certificates, trust, and hostname verification follow the deployment's Spring Boot
+and provider settings. A custom `NotificationSender` owns its own transport configuration.
+
+The built-in adapter writes the repository-owned `NOTIFICATION_SMTP_*_TIMEOUT` values to `connectiontimeout`, `timeout`,
+and `writetimeout` under `mail.smtp.*` or `mail.smtps.*` in the effective Jakarta Mail session, overriding those three
+keys for the active protocol. Each wait defaults to 30 seconds. The configured durations must fit the transport's
+positive integer millisecond range and be shorter than the notification claim before conversion. These settings bound
+individual waits during a send. Budget the claim and shutdown allowance for the full exchange, including repeated waits.
 
 ## Deployment handoff
 

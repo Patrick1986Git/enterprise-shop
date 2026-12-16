@@ -11,8 +11,9 @@ Enterprise Shop supports one or more replicas but does not own a production load
 
 The shutdown behavior below was reviewed with Spring Boot 4.2.0, which defaults to graceful embedded-server shutdown. The repository explicitly configures graceful shutdown and a 30-second timeout for each lifecycle shutdown phase. On `SIGTERM`, Spring publishes `REFUSING_TRAFFIC`, rejects new server work, and gives already accepted HTTP requests up to the web graceful-shutdown phase timeout to finish. The executable-form Docker `ENTRYPOINT` makes the JVM the container process, so it receives the signal directly.
 
-The timeout applies to each phase. SMTP connect, read, and write timeouts default to 30 seconds each and are configurable.
-When SMTP is enabled, each configured timeout must be shorter than the notification claim. Stripe connect timeout, read
+The timeout applies to each phase. SMTP and SMTPS connect, read, and write timeouts default to 30 seconds each and bound
+individual transport waits. Each configured timeout must be shorter than the notification claim. A send can involve
+multiple waits and extend past an individual timeout or the claim. Stripe connect timeout, read
 timeout, and automatic retry count are mandatory deployment-owned settings applied by one repository-owned `StripeClient`.
 Choose them from measured latency and the deployment's HTTP, shutdown, and unconditional-kill budgets. The timeouts
 bound connection establishment and individual read waits. A response can require multiple reads, and retries repeat
@@ -128,7 +129,7 @@ and `FOR UPDATE SKIP LOCKED` behavior are unchanged.
   admitted healthy sessions can continue. Readiness remains UP only while its standard `db` probe can borrow a usable
   connection; it becomes DOWN when acquisition times out. Liveness deliberately remains independent, avoiding a
   restart loop against an unrepaired database policy.
-- **SMTP unavailable or disabled:** it does not affect readiness or liveness. Enabled delivery is bounded by configured JavaMail timeouts and recovers through notification retries and claims.
+- **SMTP or SMTPS unavailable or disabled** has no effect on readiness or liveness. Enabled delivery uses the configured JavaMail timeouts for individual waits and recovers through notification retries and claims.
 - **Stripe unavailable:** it does not affect readiness or liveness; a provider health check would couple replica admission and restart behavior to an optional external dependency without improving durable recovery. The configured timeouts bound connection establishment and individual read waits, so an SDK attempt may outlast either timeout. HTTP callers receive the operation result if it completes during draining; otherwise checkout idempotency and payment reconciliation make a later retry safe. Reservation work recovers through its lease and convergence rules.
 - **Lifecycle allowance exceeded:** the deployment may force termination. Database transactions roll back, durable pending work remains, notification and reservation claims expire, and idempotent/convergent processing recovers ambiguous provider outcomes. The per-phase timeout must not be extended to the five-minute leases merely to hide forced termination; leases are recovery bounds, not drain targets.
 

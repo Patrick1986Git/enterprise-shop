@@ -1,5 +1,12 @@
 package com.company.shop.module.notification.delivery;
 
+import java.util.Objects;
+import java.util.Properties;
+
+import jakarta.mail.NoSuchProviderException;
+import jakarta.mail.Provider;
+import jakarta.mail.Session;
+
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -45,12 +52,40 @@ public class NotificationDeliveryConfiguration {
         requireShorterThanClaim(smtpProperties.connectionTimeout(), deliveryProperties.claimDuration(), "connectionTimeout");
         requireShorterThanClaim(smtpProperties.readTimeout(), deliveryProperties.claimDuration(), "readTimeout");
         requireShorterThanClaim(smtpProperties.writeTimeout(), deliveryProperties.claimDuration(), "writeTimeout");
-        javaMailSender.getJavaMailProperties().setProperty(
-                "mail.smtp.connectiontimeout", Long.toString(smtpProperties.connectionTimeout().toMillis()));
-        javaMailSender.getJavaMailProperties().setProperty(
-                "mail.smtp.timeout", Long.toString(smtpProperties.readTimeout().toMillis()));
-        javaMailSender.getJavaMailProperties().setProperty(
-                "mail.smtp.writetimeout", Long.toString(smtpProperties.writeTimeout().toMillis()));
+        Session session = javaMailSender.getSession();
+        // Match JavaMailSenderImpl's transport selection, including a supplied session's protocol.
+        String protocol = javaMailSender.getProtocol();
+        if (protocol == null) {
+            protocol = Objects.requireNonNullElse(session.getProperty("mail.transport.protocol"),
+                    JavaMailSenderImpl.DEFAULT_PROTOCOL);
+        }
+        requireSupportedTransport(session, protocol);
+
+        Properties mailProperties = session.getProperties();
+        String prefix = "mail." + protocol + ".";
+        mailProperties.setProperty(prefix + "connectiontimeout",
+                Long.toString(smtpProperties.connectionTimeout().toMillis()));
+        mailProperties.setProperty(prefix + "timeout", Long.toString(smtpProperties.readTimeout().toMillis()));
+        mailProperties.setProperty(prefix + "writetimeout", Long.toString(smtpProperties.writeTimeout().toMillis()));
+    }
+
+    private void requireSupportedTransport(Session session, String protocol) {
+        String transportClass = switch (protocol) {
+            case "smtp" -> "org.eclipse.angus.mail.smtp.SMTPTransport";
+            case "smtps" -> "org.eclipse.angus.mail.smtp.SMTPSSLTransport";
+            default -> throw new IllegalStateException("SMTP notification delivery requires protocol smtp or smtps. "
+                    + "Check spring.mail.protocol or the supplied mail sender and its mail.transport.protocol setting");
+        };
+        String message = "SMTP notification delivery requires the built-in Angus Mail transport for the selected "
+                + "protocol. Check the mail session's provider configuration or supply a custom NotificationSender";
+        try {
+            Provider provider = session.getProvider(protocol);
+            if (provider.getType() != Provider.Type.TRANSPORT || !transportClass.equals(provider.getClassName())) {
+                throw new IllegalStateException(message);
+            }
+        } catch (NoSuchProviderException exception) {
+            throw new IllegalStateException(message);
+        }
     }
 
     private void requireShorterThanClaim(java.time.Duration timeout, java.time.Duration claimDuration, String name) {
