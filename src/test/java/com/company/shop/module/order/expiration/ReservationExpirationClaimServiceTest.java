@@ -1,8 +1,10 @@
 package com.company.shop.module.order.expiration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.mockito.Mockito.*;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -15,6 +17,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 @ExtendWith(MockitoExtension.class)
 class ReservationExpirationClaimServiceTest {
     private static final Instant NOW = Instant.parse("2026-08-17T12:00:00Z");
+    private static final Instant LAST_ROUNDABLE_TIMESTAMP = Instant.parse("+294276-12-31T23:59:59.999999499Z");
     private static final UUID WORK_ID = UUID.fromString("00000000-0000-0000-0000-000000000071");
     private static final UUID ORDER_ID = UUID.fromString("00000000-0000-0000-0000-000000000072");
     @Mock ReservationExpirationWorkRepository repository;
@@ -78,6 +81,39 @@ class ReservationExpirationClaimServiceTest {
         when(repository.findByIdForUpdate(WORK_ID)).thenReturn(Optional.empty());
 
         assertThat(service.retry(claim, "provider unavailable")).isFalse();
+    }
+
+    @Test
+    void retry_shouldRejectUnrepresentableDeadlineBeforeMutatingTheClaim() {
+        ReservationExpirationWork work = new ReservationExpirationWork(ORDER_ID, NOW.minusSeconds(60));
+        Instant claimUntil = NOW.plusSeconds(30);
+        UUID token = work.claim(NOW.minusSeconds(30), claimUntil);
+        ReservationExpirationClaim claim = new ReservationExpirationClaim(WORK_ID, ORDER_ID, token);
+        properties.setRetryDelay(Duration.between(NOW, LAST_ROUNDABLE_TIMESTAMP).plusNanos(1));
+        properties.setMaxAttempts(1);
+        when(repository.findByIdForUpdate(WORK_ID)).thenReturn(Optional.of(work));
+
+        assertThatIllegalStateException().isThrownBy(() -> service.retry(claim, "provider unavailable"))
+                .withMessageContaining("app.order.reservation-expiration.retry-delay");
+        assertThat(work.getStatus()).isEqualTo(ReservationExpirationWorkStatus.CLAIMED);
+        assertThat(work.getClaimToken()).isEqualTo(token);
+        assertThat(work.getClaimUntil()).isEqualTo(claimUntil);
+        assertThat(work.getAttempts()).isOne();
+        assertThat(work.getFailedAt()).isNull();
+    }
+
+    @Test
+    void claim_shouldRejectUnrepresentableDeadlineBeforeTakingOwnership() {
+        ReservationExpirationWork work = new ReservationExpirationWork(ORDER_ID, NOW.minusSeconds(60));
+        properties.setClaimLease(Duration.between(NOW, LAST_ROUNDABLE_TIMESTAMP).plusNanos(1));
+        when(repository.findClaimableForUpdate(WORK_ID)).thenReturn(Optional.of(work));
+
+        assertThatIllegalStateException().isThrownBy(() -> service.claim(WORK_ID))
+                .withMessageContaining("app.order.reservation-expiration.claim-lease");
+        assertThat(work.getStatus()).isEqualTo(ReservationExpirationWorkStatus.PENDING);
+        assertThat(work.getClaimToken()).isNull();
+        assertThat(work.getClaimUntil()).isNull();
+        assertThat(work.getAttempts()).isZero();
     }
 
     @Test

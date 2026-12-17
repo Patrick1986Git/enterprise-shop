@@ -155,7 +155,7 @@ public class OrderCheckoutProcessor {
         }
 
         Order order = new Order(currentUser.id(), currentUser.email(), idempotencyKey,
-                reservationStartTime.plus(expirationProperties.duration()));
+                expirationProperties.reservationDeadline(reservationStartTime));
 
         Map<UUID, CheckoutProduct> reservedProducts = new HashMap<>();
         for (CartCheckoutItem cartItem : cart.items().stream()
