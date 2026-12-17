@@ -548,7 +548,7 @@ class TrivyActualImageIdentityTest(unittest.TestCase):
 
 
 class TrivyCompatibilityStorageTest(unittest.TestCase):
-    # Exact blocking findings from the pinned reference executable in CI #1445, attempt 5.
+    # Exact blocking findings from the pinned reference executable in CI #1453, attempt 10.
     REFERENCE_FINDINGS = {
         ('CVE-2026-111943', 'stdlib', 'v1.27.1', 'HIGH'),
         ('CVE-2026-116587', 'github.com/go-jose/go-jose/v4', 'v4.1.5', 'HIGH'),
@@ -565,6 +565,7 @@ class TrivyCompatibilityStorageTest(unittest.TestCase):
         ('CVE-2026-97047', 'stdlib', 'v1.27.1', 'HIGH'),
         ('CVE-2026-97048', 'stdlib', 'v1.27.1', 'HIGH'),
         ('CVE-2026-97049', 'stdlib', 'v1.27.1', 'HIGH'),
+        ('CVE-2026-97050', 'stdlib', 'v1.27.1', 'HIGH'),
         ('CVE-2026-97053', 'stdlib', 'v1.27.1', 'HIGH'),
     }
 
@@ -822,6 +823,20 @@ class TrivyCompatibilityStorageTest(unittest.TestCase):
         }
         with self.assertRaisesRegex(ValueError, 'differs from the reviewed blocking findings'):
             COMPAT.collect(self.build, self.root / 'previous-reference-set')
+
+    def test_december_17_reference_findings_require_the_reconciled_expected_set(self):
+        reclassified = ('CVE-2026-97050', 'stdlib', 'v1.27.1', 'HIGH')
+        previous_expected = self.REFERENCE_FINDINGS - {reclassified}
+        directory = self.root / 'previous-expected'
+        with patch.object(COMPAT, 'EXPECTED', previous_expected):
+            with self.assertRaisesRegex(ValueError, 'differs from the reviewed blocking findings'):
+                COMPAT.collect(self.build, directory)
+        self.assertFalse((directory / 'result.json').exists())
+
+        result = COMPAT.collect(self.build, self.root / 'reconciled-expected')
+        self.assertTrue(result['verified'])
+        self.assertEqual(self.REFERENCE_FINDINGS,
+                         set(map(tuple, result['outputs']['reference']['cases']['reference-rootfs']['blocked'])))
 
     def test_unreviewed_reference_finding_is_rejected_even_at_the_expected_count(self):
         unexpected = ('CVE-2026-00000', 'example/module', 'v1.0.0', 'HIGH')
