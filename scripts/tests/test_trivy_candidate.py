@@ -816,7 +816,7 @@ class TrivyCompatibilityStorageTest(unittest.TestCase):
 
     def test_previous_reference_finding_set_is_rejected(self):
         reclassified = {'CVE-2026-97044', 'CVE-2026-97047', 'CVE-2026-97048',
-                        'CVE-2026-97049', 'CVE-2026-97053'}
+                        'CVE-2026-97049', 'CVE-2026-97050', 'CVE-2026-97053'}
         self.reference_findings = {
             (advisory, package, version, 'UNKNOWN' if advisory in reclassified else severity)
             for advisory, package, version, severity in self.reference_findings
