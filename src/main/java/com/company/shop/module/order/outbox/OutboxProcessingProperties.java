@@ -1,11 +1,21 @@
 package com.company.shop.module.order.outbox;
 
 import java.time.Duration;
+import java.time.Instant;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @ConfigurationProperties(prefix = "app.outbox.processing")
 public class OutboxProcessingProperties {
+
+    private static final String FIXED_DELAY = "app.outbox.processing.fixed-delay";
+    private static final String RETRY_DELAY = "app.outbox.processing.retry-delay";
+    private static final Duration MAX_SCHEDULING_DELAY = Duration.ofNanos(Long.MAX_VALUE);
+    // pgJDBC rounds to microseconds before PostgreSQL checks the finite timestamptz range.
+    private static final Instant FIRST_POSTGRES_TIMESTAMP = Instant.parse("-4713-11-24T00:00:00Z");
+    private static final Instant LAST_ROUNDABLE_TIMESTAMP = Instant.parse("+294276-12-31T23:59:59.999999499Z");
+    private static final Duration MIN_RETRY_DELAY = Duration.ofNanos(500);
+    private static final Duration MAX_RETRY_DELAY = Duration.between(FIRST_POSTGRES_TIMESTAMP, LAST_ROUNDABLE_TIMESTAMP);
 
     private boolean enabled = false;
     private int batchSize = 25;
@@ -45,11 +55,23 @@ public class OutboxProcessingProperties {
     }
 
     public void setFixedDelay(Duration fixedDelay) {
-        this.fixedDelay = positive(fixedDelay, "fixedDelay");
+        requirePositive(fixedDelay, FIXED_DELAY);
+        if (fixedDelay.compareTo(MAX_SCHEDULING_DELAY) > 0) {
+            throw new IllegalArgumentException(FIXED_DELAY + " must fit in a signed 64-bit delay in nanoseconds");
+        }
+        this.fixedDelay = fixedDelay;
     }
 
     public void setRetryDelay(Duration retryDelay) {
-        this.retryDelay = positive(retryDelay, "retryDelay");
+        requirePositive(retryDelay, RETRY_DELAY);
+        if (retryDelay.compareTo(MIN_RETRY_DELAY) < 0) {
+            throw new IllegalArgumentException(RETRY_DELAY
+                    + " must be at least 500 nanoseconds to advance a PostgreSQL timestamp by one microsecond");
+        }
+        if (retryDelay.compareTo(MAX_RETRY_DELAY) > 0) {
+            throw new IllegalArgumentException(RETRY_DELAY + " exceeds the finite PostgreSQL timestamp span");
+        }
+        this.retryDelay = retryDelay;
     }
 
     public void setMaxAttempts(int maxAttempts) {
@@ -59,10 +81,18 @@ public class OutboxProcessingProperties {
         this.maxAttempts = maxAttempts;
     }
 
-    private Duration positive(Duration value, String name) {
-        if (value == null || value.isZero() || value.isNegative()) {
-            throw new IllegalArgumentException(name + " must be positive");
+    Instant nextAttemptAt(Instant databaseTime) {
+        Instant deadline = databaseTime.plus(retryDelay);
+        if (deadline.isAfter(LAST_ROUNDABLE_TIMESTAMP)) {
+            throw new IllegalStateException(RETRY_DELAY + " would exceed the finite PostgreSQL timestamp range "
+                    + "when added to the current database time");
         }
-        return value;
+        return deadline;
+    }
+
+    private static void requirePositive(Duration value, String property) {
+        if (value == null || value.isZero() || value.isNegative()) {
+            throw new IllegalArgumentException(property + " must be positive");
+        }
     }
 }

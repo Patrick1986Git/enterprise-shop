@@ -61,6 +61,10 @@ The scheduler has one thread by default, so the three pollers do not execute con
 
 An outbox candidate remains `PENDING` until its handler and `markProcessed` operation commit in one transaction. A graceful stop lets the current invocation finish within the scheduler phase budget, which is distinct from the earlier web drain phase. Forced termination rolls back an incomplete transaction, leaving the event available to another poll; retry and dead-letter accounting handles committed failures. No separate in-memory claim has to expire.
 
+Fixed delay starts after a poll finishes. Retry delay controls the PostgreSQL eligibility deadline for a
+failed attempt that can be retried. Deployment owners choose both intervals independently of the scheduler
+shutdown budget. [Outbox timing contract](../architecture/outbox-and-notifications.md#outbox-processing)
+
 ### Notification delivery
 
 Notification delivery commits a tokenized `PROCESSING` claim before provider I/O, whose transaction is separate from sending and finalization. A graceful stop gives the current batch the scheduler phase budget to finish; it does not borrow or extend the web drain phase. If termination occurs after SMTP accepted a message but before success finalization, the claim becomes eligible again after its five-minute default duration; duplicate delivery remains an unavoidable at-least-once boundary and the claim token prevents a stale worker from finalizing a newer claim. Expired claims at the attempt limit become failed rather than cycling forever.

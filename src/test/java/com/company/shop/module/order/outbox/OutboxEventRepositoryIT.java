@@ -13,6 +13,8 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase.Replace;
@@ -70,6 +72,26 @@ class OutboxEventRepositoryIT extends PostgresContainerSupport {
         assertThat(savedEvent.getRequeueCount()).isZero();
         assertThat(savedEvent.getLastRequeuedAt()).isNull();
         assertThat(savedEvent.getLastRequeuedBy()).isNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "2026-01-01T10:00:00.123456Z, 499, 0",
+            "2026-01-01T10:00:00.123456Z, 500, 1000",
+            "+294276-12-31T23:59:59.999998Z, 1499, 1000"
+    })
+    void saveAndLoad_shouldPersistRetryAtPostgresqlMicrosecondPrecision(
+            String attemptTimestamp, long delayNanos, long persistedDelayNanos) {
+        Instant attemptTime = Instant.parse(attemptTimestamp);
+        OutboxEvent event = OutboxEvent.pending("Order", UUID.randomUUID(), "TestEvent", "{}");
+        event.scheduleRetry("retry", attemptTime, attemptTime.plusNanos(delayNanos));
+
+        UUID savedId = outboxEventRepository.saveAndFlush(event).getId();
+        entityManager.clear();
+
+        OutboxEvent loadedEvent = outboxEventRepository.findById(savedId).orElseThrow();
+        assertThat(loadedEvent.getLastAttemptAt()).isEqualTo(attemptTime);
+        assertThat(loadedEvent.getNextAttemptAt()).isEqualTo(attemptTime.plusNanos(persistedDelayNanos));
     }
 
     @Test

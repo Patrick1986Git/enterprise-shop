@@ -50,7 +50,8 @@ public class OutboxEventFailureRecorder {
             return OutboxEventProcessingOutcome.FAILED;
         }
 
-        event.scheduleRetry(errorMessage, attemptTime, attemptTime.plus(properties.retryDelay()));
+        Instant nextAttemptAt = properties.nextAttemptAt(attemptTime);
+        event.scheduleRetry(errorMessage, attemptTime, nextAttemptAt);
         return OutboxEventProcessingOutcome.FAILED;
     }
 

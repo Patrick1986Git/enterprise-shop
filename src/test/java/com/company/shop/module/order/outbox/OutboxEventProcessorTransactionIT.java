@@ -25,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.company.shop.persistence.support.PostgresContainerSupport;
 
 @SpringBootTest(properties = {
-        "app.outbox.processing.retry-delay=PT1M",
+        "app.outbox.processing.retry-delay=PT60.000000500S",
         "app.outbox.processing.max-attempts=3"
 })
 @ActiveProfiles("test")
@@ -64,9 +64,10 @@ class OutboxEventProcessorTransactionIT extends PostgresContainerSupport {
                 OutboxEvent.pending("Test", UUID.randomUUID(), FAILING_EVENT_TYPE, "{}"));
         UUID successId = success.getId();
         UUID failureId = failure.getId();
-        Instant beforeProcessing = Instant.now();
+        Instant beforeProcessing = outboxEventRepository.findCurrentTimestamp();
 
         OutboxEventProcessingResult result = outboxEventProcessor.processPendingBatch(10);
+        Instant afterProcessing = outboxEventRepository.findCurrentTimestamp();
 
         assertThat(result.processedCount()).isEqualTo(1);
         assertThat(result.failedCount()).isEqualTo(1);
@@ -79,8 +80,8 @@ class OutboxEventProcessorTransactionIT extends PostgresContainerSupport {
         assertThat(retried.getStatus()).isEqualTo(OutboxEventStatus.PENDING);
         assertThat(retried.getAttempts()).isEqualTo(1);
         assertThat(retried.getLastError()).isEqualTo("intentional transactional dependency failure");
-        assertThat(retried.getNextAttemptAt()).isAfter(beforeProcessing);
-        assertThat(retried.getNextAttemptAt()).isEqualTo(retried.getLastAttemptAt().plusSeconds(60));
+        assertThat(retried.getLastAttemptAt()).isBetween(beforeProcessing, afterProcessing);
+        assertThat(retried.getNextAttemptAt()).isEqualTo(retried.getLastAttemptAt().plusSeconds(60).plusNanos(1_000));
         assertThat(retried.getProcessedAt()).isNull();
         assertThat(retried.getDeadLetterReason()).isNull();
     }
