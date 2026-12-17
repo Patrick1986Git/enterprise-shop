@@ -3,6 +3,7 @@ package com.company.shop.module.order.outbox;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
+import java.time.Instant;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -10,6 +11,11 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Configuration;
 
 class OutboxProcessingPropertiesTest {
+
+    private static final String FIXED_DELAY = "app.outbox.processing.fixed-delay";
+    private static final String RETRY_DELAY = "app.outbox.processing.retry-delay";
+    private static final Duration MAX_TIMESTAMP_DELAY = Duration.between(
+            Instant.parse("-4713-11-24T00:00:00Z"), Instant.parse("+294276-12-31T23:59:59.999999499Z"));
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
             .withUserConfiguration(TestConfiguration.class);
@@ -55,14 +61,44 @@ class OutboxProcessingPropertiesTest {
 
     @Test
     void binding_shouldFailClosedForNonPositiveFixedDelay() {
-        assertInvalid("app.outbox.processing.fixed-delay=PT0S");
-        assertInvalid("app.outbox.processing.fixed-delay=-PT1S");
+        assertInvalidDuration(FIXED_DELAY, "PT0S", "must be positive");
+        assertInvalidDuration(FIXED_DELAY, "-PT1S", "must be positive");
+    }
+
+    @Test
+    void binding_shouldRejectFixedDelayBeyondSchedulerNanosecondRange() {
+        assertInvalidDuration(FIXED_DELAY, "PT2562047H47M16.854775808S",
+                "must fit in a signed 64-bit delay in nanoseconds");
     }
 
     @Test
     void binding_shouldFailClosedForNonPositiveRetryDelay() {
-        assertInvalid("app.outbox.processing.retry-delay=PT0S");
-        assertInvalid("app.outbox.processing.retry-delay=-PT1S");
+        assertInvalidDuration(RETRY_DELAY, "PT0S", "must be positive");
+        assertInvalidDuration(RETRY_DELAY, "-PT1S", "must be positive");
+    }
+
+    @Test
+    void binding_shouldPreserveRepresentableRetryDelays() {
+        contextRunner.withPropertyValues(RETRY_DELAY + "=500ns").run(context -> {
+            assertThat(context.getBean(OutboxProcessingProperties.class).retryDelay())
+                    .isEqualTo(Duration.ofNanos(500));
+        });
+        contextRunner.withPropertyValues(RETRY_DELAY + "=" + MAX_TIMESTAMP_DELAY).run(context -> {
+            assertThat(context.getBean(OutboxProcessingProperties.class).retryDelay())
+                    .isEqualTo(MAX_TIMESTAMP_DELAY);
+        });
+    }
+
+    @Test
+    void binding_shouldRejectRetryDelayThatRoundsToZero() {
+        assertInvalidDuration(RETRY_DELAY, "499ns",
+                "must be at least 500 nanoseconds to advance a PostgreSQL timestamp by one microsecond");
+    }
+
+    @Test
+    void binding_shouldRejectRetryDelayBeyondFiniteTimestampSpan() {
+        assertInvalidDuration(RETRY_DELAY, MAX_TIMESTAMP_DELAY.plusNanos(1).toString(),
+                "exceeds the finite PostgreSQL timestamp span");
     }
 
     @Test
@@ -74,6 +110,15 @@ class OutboxProcessingPropertiesTest {
     private void assertInvalid(String propertyValue) {
         contextRunner.withPropertyValues(propertyValue)
                 .run(context -> assertThat(context).hasFailed());
+    }
+
+    private void assertInvalidDuration(String property, String value, String reason) {
+        contextRunner.withPropertyValues(property + "=" + value).run(context -> {
+            assertThat(context).hasFailed();
+            assertThat(context.getStartupFailure()).rootCause()
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage(property + " " + reason);
+        });
     }
 
     @Configuration

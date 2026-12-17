@@ -128,7 +128,7 @@ class OutboxEventTest {
     void scheduleRetry_shouldSetPendingIncrementAttemptsStoreFailureStateAndNextAttemptAt() {
         OutboxEvent event = OutboxEvent.pending("Order", UUID.randomUUID(), "OrderPlaced", "{}");
         Instant attemptTime = Instant.parse("2026-01-01T10:00:00Z");
-        Instant nextAttemptAt = Instant.now().plusSeconds(300);
+        Instant nextAttemptAt = attemptTime.plusNanos(500);
 
         event.scheduleRetry("publisher unavailable", attemptTime, nextAttemptAt);
 
