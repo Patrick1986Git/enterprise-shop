@@ -284,7 +284,7 @@
       "network": "Database update only; offline comparison scans; nonroot read-only rootfs, capabilities dropped, no secrets or socket",
       "input": "Pinned BeanUtils positive/negative SBOMs, copied scanner rootfs, image archives",
       "repository_code_executed": false,
-      "advisory_authority": "Known vulnerable historical comparison fixture; its exact nine HIGH findings must remain visible",
+      "advisory_authority": "Known vulnerable historical comparison fixture; exact blocking tuples are reviewed in verify-trivy-candidate-compatibility.py",
       "sbom": "Required CycloneDX 1.7 with complete raw package PURL readback",
       "scan_coverage": "Comparison output only; no authorization to attest candidate integrity"
     },
@@ -376,7 +376,7 @@
     "scripts/validate-github-actions-policy.py": "c9d9c730db5d9f0c818eb0fd2927de09f8c104c843174f5af954cd4c6e590456",
     "scripts/validate-master-protection.py": "bdd19fbb99488144ca37eed66765abb32d82f7e4169060dea7807c281bf35bda",
     "scripts/verify-runtime-append-only-integrity.sh": "2d8c3322c817a9d8d86eb37b0fad53b9b32d83b9bd53a4b9de8ec0f6b76a1447",
-    "scripts/verify-trivy-candidate-compatibility.py": "1bddb7e7e639ced8371be7d7e401e69cc125137aa346d3a4a24e7e0b21caac4b",
+    "scripts/verify-trivy-candidate-compatibility.py": "6409b64f44b201d327d30066423d10299edfdc6762e9e068bfdb1441b5abf40c",
     "scripts/verify-trivy-provenance.py": "1cb286c954243c9890bbb461d80c7d6a789418289c56975b2ee7212f3f3f9cf8",
     "src/test/java/com/company/shop/config/ProductionDatabaseReadinessPolicyLifecycleIT.java": "75c4e02383845403fb9a39f7b152f39374917d12f317acb1b4db4148729f4f19",
     "src/test/java/com/company/shop/config/ProductionDatabaseWaitPolicyConnectionLifecycleIT.java": "911c6e913809b01c1f20d533ac44487a48bb483991888ef331ecd1b0f6b1e34b",

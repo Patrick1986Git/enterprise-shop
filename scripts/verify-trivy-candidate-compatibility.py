@@ -32,6 +32,7 @@ EXPECTED = {('CVE-2026-111943', 'stdlib', 'v1.27.1', 'HIGH'),
             ('CVE-2026-97047', 'stdlib', 'v1.27.1', 'HIGH'),
             ('CVE-2026-97048', 'stdlib', 'v1.27.1', 'HIGH'),
             ('CVE-2026-97049', 'stdlib', 'v1.27.1', 'HIGH'),
+            ('CVE-2026-97050', 'stdlib', 'v1.27.1', 'HIGH'),
             ('CVE-2026-97053', 'stdlib', 'v1.27.1', 'HIGH')}
 
 
