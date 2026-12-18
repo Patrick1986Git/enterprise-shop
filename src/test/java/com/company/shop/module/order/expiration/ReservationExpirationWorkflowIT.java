@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Set;
@@ -110,6 +111,44 @@ class ReservationExpirationWorkflowIT extends PostgresContainerSupport {
     @Autowired OrderLockCoordinator orderLockCoordinator;
     @Autowired LegacyReservationService legacyReservationService;
     @Autowired EntityManager entityManager;
+
+    @Test
+    void unrepresentableClaimAndRetry_shouldPreserveWorkAndInventoryAcrossTransactions() throws Exception {
+        Fixture fixture = checkout("deadline-overflow", 1);
+        makeDue(fixture.order());
+        var initial = workRepository.findByOrderId(fixture.order().getId()).orElseThrow();
+        UUID workId = initial.getId();
+        Duration lease = expirationProperties.claimLease();
+        Duration retry = expirationProperties.retryDelay();
+        Duration overflowingDelay = Duration.between(workRepository.findCurrentTimestamp(),
+                Instant.parse("+294277-01-01T00:00:00Z"));
+        try {
+            expirationProperties.setClaimLease(overflowingDelay);
+            assertThatThrownBy(() -> claimService.claim(workId))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("app.order.reservation-expiration.claim-lease");
+            assertClaim(workId, null, 0, ReservationExpirationWorkStatus.PENDING);
+
+            expirationProperties.setClaimLease(lease);
+            ReservationExpirationClaim claim = claimService.claim(workId).orElseThrow();
+            var claimed = workRepository.findById(workId).orElseThrow();
+            expirationProperties.setRetryDelay(overflowingDelay);
+            assertThatThrownBy(() -> claimService.retry(claim, "provider unavailable"))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("app.order.reservation-expiration.retry-delay");
+            assertClaim(workId, claim.claimToken(), 1, ReservationExpirationWorkStatus.CLAIMED);
+            var afterFailure = workRepository.findById(workId).orElseThrow();
+            assertThat(afterFailure.getNextAttemptAt()).isEqualTo(claimed.getNextAttemptAt());
+            assertThat(afterFailure.getClaimUntil()).isEqualTo(claimed.getClaimUntil());
+            assertThat(afterFailure.getLastError()).isNull();
+            assertThat(orderRepository.findById(fixture.order().getId()).orElseThrow().getStatus())
+                    .isEqualTo(OrderStatus.NEW);
+            assertThat(stock(fixture.product().getId())).isZero();
+        } finally {
+            expirationProperties.setClaimLease(lease);
+            expirationProperties.setRetryDelay(retry);
+        }
+    }
 
     @Test
     void legacyReservation_shouldBeDiscoverableAndAdoptedWithoutProviderOrInventoryMutation() throws Exception {

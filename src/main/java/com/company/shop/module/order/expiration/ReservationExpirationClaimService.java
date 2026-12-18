@@ -26,7 +26,7 @@ public class ReservationExpirationClaimService {
                 work.failClaimBudgetExhausted(now, EXPIRED_CLAIM_BUDGET_EXHAUSTED);
                 return Optional.empty();
             }
-            UUID token = work.claim(now, now.plus(properties.claimLease()));
+            UUID token = work.claim(now, properties.claimDeadline(now));
             return Optional.of(new ReservationExpirationClaim(work.getId(), work.getOrderId(), token));
         });
     }
@@ -39,7 +39,8 @@ public class ReservationExpirationClaimService {
     public boolean retry(ReservationExpirationClaim claim, String error) {
         return repository.findByIdForUpdate(claim.workId()).map(work -> {
             Instant now = repository.findCurrentTimestamp();
-            work.retry(claim.claimToken(), now, now.plus(properties.retryDelay()), error, properties.maxAttempts());
+            work.requireClaim(claim.claimToken());
+            work.retry(claim.claimToken(), now, properties.retryDeadline(now), error, properties.maxAttempts());
             return work.getStatus() == ReservationExpirationWorkStatus.FAILED;
         }).orElse(false);
     }

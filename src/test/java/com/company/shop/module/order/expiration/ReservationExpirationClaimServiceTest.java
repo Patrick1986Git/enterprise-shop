@@ -1,20 +1,26 @@
 package com.company.shop.module.order.expiration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.mockito.Mockito.*;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
 class ReservationExpirationClaimServiceTest {
     private static final Instant NOW = Instant.parse("2026-08-17T12:00:00Z");
+    private static final Duration UNREPRESENTABLE_DELAY =
+            Duration.between(NOW, Instant.parse("+294276-12-31T23:59:59.999999500Z"));
     private static final UUID WORK_ID = UUID.fromString("00000000-0000-0000-0000-000000000071");
     private static final UUID ORDER_ID = UUID.fromString("00000000-0000-0000-0000-000000000072");
     @Mock ReservationExpirationWorkRepository repository;
@@ -78,6 +84,90 @@ class ReservationExpirationClaimServiceTest {
         when(repository.findByIdForUpdate(WORK_ID)).thenReturn(Optional.empty());
 
         assertThat(service.retry(claim, "provider unavailable")).isFalse();
+    }
+
+    @ParameterizedTest(name = "unrepresentable effective deadline = {0}")
+    @ValueSource(booleans = {false, true})
+    void retry_shouldRejectStaleTokenBeforeValidatingDeadline(boolean unrepresentable) {
+        Instant nextAttemptAt = NOW.minusSeconds(60);
+        ReservationExpirationWork work = new ReservationExpirationWork(ORDER_ID, nextAttemptAt);
+        UUID staleToken = work.claim(NOW.minusSeconds(30), NOW.minusSeconds(1));
+        Instant claimUntil = NOW.plusSeconds(30);
+        UUID currentToken = work.claim(NOW, claimUntil);
+        ReservationExpirationClaim staleClaim = new ReservationExpirationClaim(WORK_ID, ORDER_ID, staleToken);
+        if (unrepresentable) {
+            properties.setRetryDelay(UNREPRESENTABLE_DELAY);
+        }
+        when(repository.findByIdForUpdate(WORK_ID)).thenReturn(Optional.of(work));
+
+        assertThatIllegalStateException().isThrownBy(() -> service.retry(staleClaim, "stale retry"))
+                .withMessage("Expiration claim is no longer owned");
+        assertThat(work.getStatus()).isEqualTo(ReservationExpirationWorkStatus.CLAIMED);
+        assertThat(work.getClaimToken()).isEqualTo(currentToken);
+        assertThat(work.getClaimUntil()).isEqualTo(claimUntil);
+        assertThat(work.getNextAttemptAt()).isEqualTo(nextAttemptAt);
+        assertThat(work.getAttempts()).isEqualTo(2);
+        assertThat(work.getLastError()).isNull();
+        assertThat(work.getFailedAt()).isNull();
+    }
+
+    @Test
+    void retry_shouldRejectClearedOwnershipBeforeValidatingDeadline() {
+        Instant nextAttemptAt = NOW.minusSeconds(60);
+        ReservationExpirationWork work = new ReservationExpirationWork(ORDER_ID, nextAttemptAt);
+        UUID token = work.claim(NOW.minusSeconds(30), NOW.plusSeconds(30));
+        Instant completedAt = NOW.minusSeconds(1);
+        work.complete(token, completedAt);
+        ReservationExpirationClaim claim = new ReservationExpirationClaim(WORK_ID, ORDER_ID, token);
+        properties.setRetryDelay(UNREPRESENTABLE_DELAY);
+        when(repository.findByIdForUpdate(WORK_ID)).thenReturn(Optional.of(work));
+
+        assertThatIllegalStateException().isThrownBy(() -> service.retry(claim, "late retry"))
+                .withMessage("Expiration claim is no longer owned");
+        assertThat(work.getStatus()).isEqualTo(ReservationExpirationWorkStatus.COMPLETED);
+        assertThat(work.getClaimToken()).isNull();
+        assertThat(work.getClaimUntil()).isNull();
+        assertThat(work.getNextAttemptAt()).isEqualTo(nextAttemptAt);
+        assertThat(work.getAttempts()).isOne();
+        assertThat(work.getLastError()).isNull();
+        assertThat(work.getFailedAt()).isNull();
+        assertThat(work.getCompletedAt()).isEqualTo(completedAt);
+    }
+
+    @Test
+    void retry_shouldRejectUnrepresentableDeadlineBeforeMutatingTheClaim() {
+        Instant nextAttemptAt = NOW.minusSeconds(60);
+        ReservationExpirationWork work = new ReservationExpirationWork(ORDER_ID, nextAttemptAt);
+        Instant claimUntil = NOW.plusSeconds(30);
+        UUID token = work.claim(NOW.minusSeconds(30), claimUntil);
+        ReservationExpirationClaim claim = new ReservationExpirationClaim(WORK_ID, ORDER_ID, token);
+        properties.setRetryDelay(UNREPRESENTABLE_DELAY);
+        properties.setMaxAttempts(1);
+        when(repository.findByIdForUpdate(WORK_ID)).thenReturn(Optional.of(work));
+
+        assertThatIllegalStateException().isThrownBy(() -> service.retry(claim, "provider unavailable"))
+                .withMessageContaining("app.order.reservation-expiration.retry-delay");
+        assertThat(work.getStatus()).isEqualTo(ReservationExpirationWorkStatus.CLAIMED);
+        assertThat(work.getClaimToken()).isEqualTo(token);
+        assertThat(work.getClaimUntil()).isEqualTo(claimUntil);
+        assertThat(work.getNextAttemptAt()).isEqualTo(nextAttemptAt);
+        assertThat(work.getAttempts()).isOne();
+        assertThat(work.getLastError()).isNull();
+        assertThat(work.getFailedAt()).isNull();
+    }
+
+    @Test
+    void claim_shouldRejectUnrepresentableDeadlineBeforeTakingOwnership() {
+        ReservationExpirationWork work = new ReservationExpirationWork(ORDER_ID, NOW.minusSeconds(60));
+        properties.setClaimLease(UNREPRESENTABLE_DELAY);
+        when(repository.findClaimableForUpdate(WORK_ID)).thenReturn(Optional.of(work));
+
+        assertThatIllegalStateException().isThrownBy(() -> service.claim(WORK_ID))
+                .withMessageContaining("app.order.reservation-expiration.claim-lease");
+        assertThat(work.getStatus()).isEqualTo(ReservationExpirationWorkStatus.PENDING);
+        assertThat(work.getClaimToken()).isNull();
+        assertThat(work.getClaimUntil()).isNull();
+        assertThat(work.getAttempts()).isZero();
     }
 
     @Test

@@ -27,6 +27,11 @@ There is no customer or ADMIN status mutation API. `NEW -> PAID` is provider-dri
 order or releasing inventory. Reservation expiration retrieves provider state and either converges through the same
 terminal transition service or retains retryable work; it does not infer a terminal state from elapsed time.
 
+The reservation deadline makes the work eligible for reconciliation as of the first qualifying PostgreSQL
+statement at or after the stored deadline. Checkout records the same finite timestamp on the order and
+its initial work item. Eligible work may wait for a poll, a claim, or a terminal provider result before
+the application releases inventory or confirms the purchase. [Reservation timing and lifecycle](../operations/application-lifecycle.md#reservation-expiration)
+
 Succeeded and canceled terminal convergence runs in a database transaction. It locks the `Order` first and its
 `Payment` second with pessimistic write locks. The success transaction validates provider identity, amount, and
 currency, writes `PAID + COMPLETED`, and reconciles the cart. The cancellation transaction validates the same provider

@@ -96,6 +96,22 @@ not change the established deterministic discount-time contract. Legacy adoption
 order deadline and work due time, making the unmanaged reservation immediately eligible according to
 the worker's PostgreSQL clock without granting a fresh reservation duration.
 
+All four reservation timings accept Spring duration strings, including ISO-8601 and simple unit
+suffixes. Bare numbers mean milliseconds. The scheduler waits `fixed-delay` after a poll finishes
+(default `PT10S`) and accepts 1 through 9,223,372,036,854,775,807 nanoseconds. The reservation duration
+(default `PT30M`), claim lease (default `PT5M`), and retry delay (default `PT1M`) must advance a stored
+PostgreSQL timestamp by at least one microsecond. pgJDBC rounds to the nearest microsecond and rounds
+a half microsecond up, so these three durations accept at least 500 nanoseconds and at most the finite
+PostgreSQL timestamp span, including the final roundable nanoseconds.
+
+The usable maximum depends on the sampled database time. The last raw deadline that rounds to a finite
+`TIMESTAMPTZ` is `+294276-12-31T23:59:59.999999499Z`. Checkout validates the effective deadline
+before reserving inventory. Claim and retry finalization validate after acquiring the work lock and
+before changing ownership, attempts, or timestamps. A deadline outside the finite range fails the
+transaction and identifies the affected property. Deployment owners choose cadence, reservation
+lifetime, lease, and backoff within those representation limits and account for processing and
+provider delays. [Production configuration inventory](./production-configuration.md)
+
 Candidate discovery and locked claim acquisition independently use
 the PostgreSQL statement start time and inclusive `next_attempt_at <= now` and
 `claim_until <= now` predicates. They can disagree only when time legitimately advances
@@ -104,9 +120,9 @@ remains authoritative. Application-replica clock skew cannot make one replica st
 still-valid claim or defer a due retry.
 
 After a claim row is acquired with `FOR UPDATE SKIP LOCKED`, the claim transaction samples
-PostgreSQL wall-clock time with `clock_timestamp()`. `claim_until` is exactly that
-post-lock `Tclaim` plus the configured claim lease. A locked row is skipped rather than
-waited for, while connection-pool acquisition occurs before the eligibility statement;
+PostgreSQL wall-clock time with `clock_timestamp()`. `claim_until` stores that post-lock
+`Tclaim` plus the configured claim lease at microsecond precision. A competing lock causes the statement
+to skip the row, while connection-pool acquisition occurs before the eligibility statement;
 neither delay is charged against the lease before ownership is established. The commit
 itself can consume a small part of the durable lease, so the lease remains a recovery
 bound rather than an exactly five-minute post-commit guarantee.
@@ -114,8 +130,9 @@ bound rather than an exactly five-minute post-commit guarantee.
 Provider work then runs without a row lock or database transaction. Completion acquires
 the token-owned row and records PostgreSQL `completed_at` after the lock. Failure
 finalization also acquires the row first, then samples `Tfailure` with
-`clock_timestamp()`: `failed_at` is that instant on terminal exhaustion, while a retry's
-`next_attempt_at` is exactly `Tfailure + retry-delay`. Ordinary `FOR UPDATE` wait and
+`clock_timestamp()`. `next_attempt_at` stores `Tfailure + retry-delay` at microsecond
+precision, including for a final provider failure. Exhaustion also stores `Tfailure` in
+`failed_at`, and the worker only selects `PENDING` and expired `CLAIMED` work. Ordinary `FOR UPDATE` wait and
 connection acquisition therefore cannot shorten the configured post-finalization delay.
 The PostgreSQL transaction timestamp (`CURRENT_TIMESTAMP`) is deliberately not used for
 these post-lock samples because it is fixed at transaction start and could predate a row

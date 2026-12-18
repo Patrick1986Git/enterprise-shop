@@ -10,6 +10,8 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
@@ -140,6 +142,28 @@ class ReservationExpirationWorkRepositoryIT extends PostgresContainerSupport {
         assertThat(repository.findDueCandidateIds(10)).contains(thirdWorkId).doesNotContain(secondWorkId);
         assertThat(repository.findClaimableForUpdate(thirdWorkId)).isPresent();
         assertThat(repository.findClaimableForUpdate(secondWorkId)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "2026-01-01T00:00:00.000000499Z,2026-01-01T00:00:00Z",
+            "2026-01-01T00:00:00.000000500Z,2026-01-01T00:00:00.000001Z",
+            "2026-01-01T00:00:00.999999500Z,2026-01-01T00:00:01Z",
+            "+294276-12-31T23:59:59.999999499Z,+294276-12-31T23:59:59.999999Z"
+    })
+    void saveAndLoad_shouldPersistDeadlinesAtPostgresMicrosecondPrecision(String raw, String stored) {
+        jdbcTemplate.update("DELETE FROM reservation_expiration_work WHERE id = ?", firstWorkId);
+        ReservationExpirationWork work = new ReservationExpirationWork(firstOrderId, Instant.parse(raw));
+        work.claim(DUE_AT, Instant.parse(raw));
+
+        UUID id = repository.saveAndFlush(work).getId();
+        entityManager.clear();
+
+        var saved = repository.findById(id).orElseThrow();
+        Instant expected = Instant.parse(stored);
+        assertThat(saved.getDueAt()).isEqualTo(expected);
+        assertThat(saved.getNextAttemptAt()).isEqualTo(expected);
+        assertThat(saved.getClaimUntil()).isEqualTo(expected);
     }
 
     private void insertOrder(UUID orderId, UUID userId, String email) {

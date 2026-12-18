@@ -101,7 +101,11 @@ public class ReservationExpirationWork extends BaseEntity {
         lastRecoveredAt = now;
         lastRecoveredBy = recoveredBy;
     }
-    private void requireClaim(UUID token) { if (claimToken == null || !claimToken.equals(token)) throw new IllegalStateException("Expiration claim is no longer owned"); }
+    void requireClaim(UUID token) {
+        if (claimToken == null || !claimToken.equals(token)) {
+            throw new IllegalStateException("Expiration claim is no longer owned");
+        }
+    }
     private void clearClaim() { claimToken = null; claimUntil = null; }
     private String truncate(String value) { if (value == null) return null; return value.substring(0, Math.min(1000, value.length())); }
     public UUID getOrderId() { return orderId; }

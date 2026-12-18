@@ -1,7 +1,9 @@
 package com.company.shop.module.order.expiration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
@@ -115,6 +117,29 @@ class ReservationDeadlineCreationIT extends PostgresContainerSupport {
         assertThat(workCount(initialOrder.getId())).isOne();
     }
 
+    @Test
+    void checkout_shouldRejectUnrepresentableDeadlineBeforeReservingInventory() {
+        CheckoutInput input = checkoutInput();
+        when(currentUserFacade.getCurrentUser()).thenReturn(
+                new CurrentUserSnapshot(input.user().getId(), input.user().getEmail(), Set.of()));
+        Duration original = expirationProperties.duration();
+        Instant databaseTime = workRepository.findCurrentTimestamp();
+        Instant beyondFiniteRange = Instant.parse("+294277-01-01T00:00:00Z");
+        expirationProperties.setDuration(Duration.between(databaseTime, beyondFiniteRange));
+        try {
+            assertThatIllegalStateException().isThrownBy(() -> orderService.placeOrderFromCart(
+                    input.checkoutKey(), new OrderCheckoutRequestDTO(null, null)))
+                    .withMessageContaining("app.order.reservation-expiration.duration");
+        } finally {
+            expirationProperties.setDuration(original);
+        }
+
+        assertThat(orderRepository.findByUserIdAndCheckoutIdempotencyKey(input.user().getId(), input.checkoutKey()))
+                .isEmpty();
+        assertThat(productRepository.findById(input.productId()).orElseThrow().getStock()).isEqualTo(2);
+        verifyNoInteractions(stripeGateway);
+    }
+
     private CheckoutInput checkoutInput() {
         String token = UUID.randomUUID().toString().replace("-", "").substring(0, 12);
         Category category = categoryRepository.saveAndFlush(new Category(
@@ -127,7 +152,7 @@ class ReservationDeadlineCreationIT extends PostgresContainerSupport {
         Cart cart = new Cart(user);
         cart.addItem(product, 1);
         cartRepository.saveAndFlush(cart);
-        return new CheckoutInput(user, "database-deadline-" + token);
+        return new CheckoutInput(user, product.getId(), "database-deadline-" + token);
     }
 
     private long workCount(UUID orderId) {
@@ -135,7 +160,7 @@ class ReservationDeadlineCreationIT extends PostgresContainerSupport {
                 "SELECT COUNT(*) FROM reservation_expiration_work WHERE order_id = ?", Long.class, orderId);
     }
 
-    private record CheckoutInput(User user, String checkoutKey) { }
+    private record CheckoutInput(User user, UUID productId, String checkoutKey) { }
 
     @TestConfiguration(proxyBeanMethods = false)
     static class SkewedClockConfiguration {
