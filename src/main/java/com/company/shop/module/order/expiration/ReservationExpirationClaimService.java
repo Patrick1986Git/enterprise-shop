@@ -39,6 +39,7 @@ public class ReservationExpirationClaimService {
     public boolean retry(ReservationExpirationClaim claim, String error) {
         return repository.findByIdForUpdate(claim.workId()).map(work -> {
             Instant now = repository.findCurrentTimestamp();
+            work.requireClaim(claim.claimToken());
             work.retry(claim.claimToken(), now, properties.retryDeadline(now), error, properties.maxAttempts());
             return work.getStatus() == ReservationExpirationWorkStatus.FAILED;
         }).orElse(false);
