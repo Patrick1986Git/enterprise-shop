@@ -54,7 +54,7 @@ jobs:
           [[ "$runtime" == 'openjdk version "21.'* && "$compiler" == 'javac 21.'* ]]
 
       - name: Initialize CodeQL
-        uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           languages: java-kotlin
           build-mode: manual
@@ -70,7 +70,7 @@ jobs:
         run: ./mvnw -B clean verify
 
       - name: Analyze with CodeQL
-        uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           output: ${{ runner.temp }}/java-codeql-sarif
 
@@ -99,7 +99,7 @@ jobs:
 
       - name: Initialize Python CodeQL
         id: init-python
-        uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           languages: python
           build-mode: none
@@ -108,7 +108,7 @@ jobs:
 
       - name: Analyze Python with CodeQL
         id: analyze-python
-        uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           category: /language:python
           output: ${{ runner.temp }}/python-codeql-sarif
